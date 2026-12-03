@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowLeft,
   FileAudio,
@@ -9,8 +10,6 @@ import {
   Loader2,
   MoreVertical,
   Music,
-  Pause,
-  Play,
   Plus,
   Search,
   SkipForward,
@@ -22,7 +21,13 @@ import {
   GlassMenuSheet,
 } from './components/MenuAndModals';
 import { NowPlayingView } from './components/NowPlayingView';
+import {
+  AudioSpectrumBars,
+  MorphPlayPauseIcon,
+  TouchLightSongCard,
+} from './components/ReactiveVisuals';
 import { GLASS_THEMES, Music26Icon } from './components/themes';
+import { useAudioAnalyser } from './hooks/useAudioAnalyser';
 import { TRANSLATIONS } from './i18n/translations';
 import {
   DeviceMusic,
@@ -103,6 +108,9 @@ export default function App() {
   const [durationMs, setDurationMs] = useState(0);
   const [shuffle, setShuffle] = useState(false);
   const [repeat, setRepeat] = useState<RepeatMode>('OFF');
+
+  // Read-only Web Audio AnalyserNode for beat-reactive visuals
+  const { metrics: audioMetrics, resumeAnalyser } = useAudioAnalyser(audioRef, isPlaying);
 
   // Lyrics state (100% automatic)
   const [lyrics, setLyrics] = useState<LyricLine[]>([]);
@@ -262,7 +270,7 @@ export default function App() {
     }
   };
 
-  // Accurate 250ms position & duration synchronization (fixes 0:00 / 0:00)
+  // Accurate 250ms position & duration synchronization
   useEffect(() => {
     const timer = window.setInterval(() => {
       const audio = audioRef.current;
@@ -339,6 +347,7 @@ export default function App() {
   const playSong = (song: Song) => {
     const audio = audioRef.current;
     if (!audio) return;
+    resumeAnalyser();
     setCurrentSongId(song.id);
     setPositionMs(0);
     setDurationMs(song.durationMs);
@@ -352,6 +361,7 @@ export default function App() {
   const togglePlayPause = () => {
     const audio = audioRef.current;
     if (!audio) return;
+    resumeAnalyser();
     if (!currentSong && filteredSongs.length > 0) {
       playSong(filteredSongs[0]);
       return;
@@ -453,10 +463,42 @@ export default function App() {
       className="h-full w-full relative overflow-hidden transition-colors duration-500"
       style={{
         backgroundColor: palette.bgBase,
-        backgroundImage: palette.meshGradient,
+        backgroundImage: palette.bgGradient,
         color: palette.textPrimary,
       }}
     >
+      {/* Breathing Audio-Reactive Ambient Orbs */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 overflow-hidden"
+      >
+        <div
+          className="absolute -top-24 -left-20 w-80 h-80 rounded-full blur-[78px] animate-orb-a transition-opacity duration-300"
+          style={{
+            background: palette.orbColors[0],
+            opacity: isPlaying ? 0.85 : 0.62,
+          }}
+        />
+        <div
+          className="absolute top-1/3 -right-24 w-80 h-80 rounded-full blur-[86px] animate-orb-b transition-opacity duration-300"
+          style={{
+            background: palette.orbColors[1],
+            opacity: isPlaying ? 0.82 : 0.56,
+          }}
+        />
+        <div
+          className="absolute -bottom-24 left-1/4 w-96 h-72 rounded-full blur-[90px] animate-orb-a transition-opacity duration-300"
+          style={{
+            background: palette.orbColors[2],
+            opacity: isPlaying ? 0.88 : 0.58,
+          }}
+        />
+        <div
+          className="absolute inset-0"
+          style={{ backgroundImage: palette.meshGradient }}
+        />
+      </div>
+
       {/* Hidden pure-stereo HTML5 Audio Element (Zero 8D audio DSP) */}
       <audio
         ref={audioRef}
@@ -503,274 +545,293 @@ export default function App() {
         onChange={(e) => handleBrowserFilesImport(e.target.files)}
       />
 
-      {showNowPlaying && currentSong ? (
-        <NowPlayingView
-          song={currentSong}
-          isPlaying={isPlaying}
-          positionMs={positionMs}
-          durationMs={durationMs}
-          shuffle={shuffle}
-          repeat={repeat}
-          isFavorite={favorites.has(currentSong.id)}
-          tilt8DEnabled={tilt8DEnabled}
-          lyrics={lyrics}
-          lyricsLoading={lyricsLoading}
-          lyricsFromCache={lyricsFromCache}
-          lyricsSource={lyricsSource}
-          lyricsFilter={lyricsFilter}
-          strings={strings}
-          palette={palette}
-          onSelectLyricsFilter={setLyricsFilter}
-          onCollapse={() => setShowNowPlaying(false)}
-          onOpenMenu={() => setShowMenu(true)}
-          onSeek={seekTo}
-          onTogglePlayPause={togglePlayPause}
-          onPrev={playPrev}
-          onNext={playNext}
-          onToggleShuffle={() => setShuffle(!shuffle)}
-          onCycleRepeat={() =>
-            setRepeat(repeat === 'OFF' ? 'ALL' : repeat === 'ALL' ? 'ONE' : 'OFF')
-          }
-          onToggleFavorite={() => toggleFavorite(currentSong.id)}
-        />
-      ) : (
-        /* HOME / LIBRARY SCREEN */
-        <div className="h-full w-full max-w-md mx-auto flex flex-col px-4 pt-3 pb-3 relative">
-          {/* 1. Minimal Top Bar: Coral-red Icon + strictly "Music 26", TJ|EN|RU pill, single ⋮ button */}
-          <header className="flex items-center justify-between py-2 shrink-0">
-            <div className="flex items-center gap-2.5">
-              <Music26Icon size={34} />
-              <span className="text-[20px] font-bold tracking-tight whitespace-nowrap">
-                Music 26
-              </span>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <div
-                className={`flex items-center p-0.5 rounded-full border ${glassClass}`}
-                style={{
-                  backgroundColor: palette.glassBg,
-                  borderColor: palette.borderColor,
-                }}
-              >
-                {(['TJ', 'EN', 'RU'] as AppLanguage[]).map((code) => {
-                  const active = language === code;
-                  return (
-                    <button
-                      key={code}
-                      onClick={() => setLanguage(code)}
-                      className="px-2.5 py-1 rounded-full text-[11px] font-bold transition-colors"
-                      style={{
-                        backgroundColor: active ? palette.accent : 'transparent',
-                        color: active ? '#FFFFFF' : palette.textSecondary,
-                      }}
-                    >
-                      {code}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <button
-                onClick={() => setShowMenu(true)}
-                className={`w-9 h-9 rounded-full flex items-center justify-center border active:scale-95 transition-transform ${glassClass}`}
-                style={{
-                  backgroundColor: palette.glassBg,
-                  borderColor: palette.borderColor,
-                }}
-                aria-label="Menu"
-              >
-                <MoreVertical className="w-4 h-4" />
-              </button>
-            </div>
-          </header>
-
-          {/* 2. Glass Search Bar */}
-          <div
-            className={`mt-2 rounded-[22px] h-11 px-4 flex items-center gap-2.5 border shrink-0 ${glassClass}`}
-            style={{
-              backgroundColor: palette.glassBg,
-              borderColor: palette.borderColor,
-            }}
-          >
-            <Search className="w-4 h-4 shrink-0" style={{ color: palette.textSecondary }} />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={strings.searchHint}
-              className="w-full bg-transparent text-sm focus:outline-none placeholder:opacity-70"
-              style={{ color: palette.textPrimary }}
-            />
+      {/* HOME / LIBRARY SCREEN (kept mounted beneath morphing sheet for instant transitions) */}
+      <div
+        className={`h-full w-full max-w-md md:max-w-3xl mx-auto flex flex-col px-4 pt-3 pb-3 relative z-10 transition-all duration-300 ${
+          showNowPlaying && currentSong
+            ? 'scale-[0.96] opacity-25 blur-md pointer-events-none'
+            : 'scale-100 opacity-100'
+        }`}
+      >
+        {/* 1. Minimal Top Bar: Coral-red Icon + strictly "Music 26", TJ|EN|RU pill, single ⋮ button */}
+        <header className="flex items-center justify-between py-2 shrink-0">
+          <div className="flex items-center gap-2.5">
+            <Music26Icon size={34} />
+            <span className="text-[20px] font-bold tracking-tight whitespace-nowrap">
+              Music 26
+            </span>
           </div>
 
-          {/* 3. 3 Filter Pills (Ҳама | Дӯстдошта | Плейлистҳо) */}
-          <div className="grid grid-cols-3 gap-2 mt-3 shrink-0">
-            {(
-              [
-                ['ALL', strings.tabAll],
-                ['FAVORITES', strings.tabFavorites],
-                ['PLAYLISTS', strings.tabPlaylists],
-              ] as [LibraryTab, string][]
-            ).map(([tabKey, label]) => {
-              const active = selectedTab === tabKey;
-              return (
-                <button
-                  key={tabKey}
-                  onClick={() => {
-                    setSelectedTab(tabKey);
-                    if (tabKey !== 'PLAYLISTS') setSelectedPlaylistId(null);
-                  }}
-                  className={`h-9 rounded-2xl text-xs font-semibold px-2 truncate border transition-colors ${glassClass}`}
-                  style={{
-                    backgroundColor: active ? palette.accent : palette.glassBg,
-                    borderColor: active ? 'rgba(255,255,255,0.42)' : palette.borderColor,
-                    color: active ? '#FFFFFF' : palette.textSecondary,
-                  }}
-                >
-                  {label}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* 4. Scrollable Library Content */}
-          <div
-            className={`flex-1 overflow-y-auto no-scrollbar mt-3 space-y-2.5 ${
-              currentSong ? 'pb-24' : 'pb-4'
-            }`}
-          >
-            {isScanning ? (
-              <div className="h-full flex flex-col items-center justify-center gap-3">
-                <Loader2 className="w-8 h-8 animate-spin" style={{ color: palette.accent }} />
-                <p className="text-sm" style={{ color: palette.textSecondary }}>
-                  {strings.scanningDevice}
-                </p>
-              </div>
-            ) : nativeAndroid && !nativePermissionGranted && songs.length === 0 ? (
-              <div className="h-full flex items-center justify-center">
-                <div
-                  className={`w-full rounded-[28px] border p-7 text-center ${glassClass}`}
-                  style={{
-                    backgroundColor: palette.glassElevatedBg,
-                    borderColor: palette.borderColor,
-                  }}
-                >
-                  <div className="flex justify-center mb-4">
-                    <Music26Icon size={56} />
-                  </div>
-                  <h2 className="text-base font-bold">{strings.importTitle}</h2>
-                  <p
-                    className="text-xs mt-2 leading-relaxed"
-                    style={{ color: palette.textSecondary }}
-                  >
-                    {strings.permissionSubtitle}
-                  </p>
+          <div className="flex items-center gap-2">
+            <div
+              className={`flex items-center p-0.5 rounded-full specular-border ${glassClass}`}
+              style={
+                {
+                  backgroundColor: palette.glassBg,
+                  '--specular-gradient': palette.specularBorderGradient,
+                } as React.CSSProperties
+              }
+            >
+              {(['TJ', 'EN', 'RU'] as AppLanguage[]).map((code) => {
+                const active = language === code;
+                return (
                   <button
-                    onClick={scanNativeDeviceMusic}
-                    className="mt-5 px-6 py-3 rounded-2xl text-sm font-semibold text-white"
-                    style={{ backgroundColor: palette.accent }}
+                    key={code}
+                    onClick={() => setLanguage(code)}
+                    className="px-2.5 py-1 rounded-full text-[11px] font-bold transition-all relative z-10 min-h-[28px]"
+                    style={{
+                      backgroundColor: active ? palette.accent : 'transparent',
+                      color: active ? '#FFFFFF' : palette.textSecondary,
+                      boxShadow: active ? `0 2px 10px ${palette.accentGlow}` : 'none',
+                    }}
                   >
-                    {strings.grantPermissionBtn}
+                    {code}
                   </button>
-                </div>
-              </div>
-            ) : !nativeAndroid && songs.length === 0 ? (
-              <div className="h-full flex items-center justify-center">
-                <div
-                  className={`w-full rounded-[28px] border p-7 text-center ${glassClass}`}
-                  style={{
+                );
+              })}
+            </div>
+
+            <motion.button
+              whileTap={{ scale: 0.9 }}
+              onClick={() => setShowMenu(true)}
+              className={`w-10 h-10 rounded-full flex items-center justify-center specular-border ${glassClass}`}
+              style={
+                {
+                  backgroundColor: palette.glassBg,
+                  '--specular-gradient': palette.specularBorderGradient,
+                } as React.CSSProperties
+              }
+              aria-label="Menu"
+            >
+              <MoreVertical className="w-4 h-4 relative z-10" />
+            </motion.button>
+          </div>
+        </header>
+
+        {/* 2. High-Contrast Glass Search Bar */}
+        <div
+          className={`mt-2 rounded-[22px] h-11 px-4 flex items-center gap-2.5 shrink-0 specular-border ${glassClass}`}
+          style={
+            {
+              backgroundColor: palette.glassBg,
+              '--specular-gradient': palette.specularBorderGradient,
+            } as React.CSSProperties
+          }
+        >
+          <Search
+            className="w-4 h-4 shrink-0 relative z-10"
+            style={{ color: palette.textSecondary }}
+          />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder={strings.searchHint}
+            className="w-full bg-transparent text-sm focus:outline-none placeholder:opacity-75 relative z-10"
+            style={{ color: palette.textPrimary }}
+          />
+        </div>
+
+        {/* 3. 3 Filter Pills (Ҳама | Дӯстдошта | Плейлистҳо) */}
+        <div className="grid grid-cols-3 gap-2 mt-3 shrink-0">
+          {(
+            [
+              ['ALL', strings.tabAll],
+              ['FAVORITES', strings.tabFavorites],
+              ['PLAYLISTS', strings.tabPlaylists],
+            ] as [LibraryTab, string][]
+          ).map(([tabKey, label]) => {
+            const active = selectedTab === tabKey;
+            return (
+              <motion.button
+                key={tabKey}
+                whileTap={{ scale: 0.96 }}
+                onClick={() => {
+                  setSelectedTab(tabKey);
+                  if (tabKey !== 'PLAYLISTS') setSelectedPlaylistId(null);
+                }}
+                className={`h-10 rounded-2xl text-xs font-semibold px-2 truncate specular-border transition-colors ${glassClass}`}
+                style={
+                  {
+                    backgroundColor: active ? palette.accent : palette.glassBg,
+                    color: active ? '#FFFFFF' : palette.textSecondary,
+                    '--specular-gradient': active
+                      ? palette.activeSpecularBorderGradient
+                      : palette.specularBorderGradient,
+                    boxShadow: active ? `0 8px 20px ${palette.accentGlow}` : undefined,
+                  } as React.CSSProperties
+                }
+              >
+                <span className="relative z-10">{label}</span>
+              </motion.button>
+            );
+          })}
+        </div>
+
+        {/* 4. Scrollable Library Content */}
+        <div
+          className={`flex-1 overflow-y-auto no-scrollbar mt-3 ${
+            currentSong ? 'pb-24' : 'pb-4'
+          }`}
+        >
+          {isScanning ? (
+            <div className="h-full flex flex-col items-center justify-center gap-3">
+              <Loader2 className="w-8 h-8 animate-spin" style={{ color: palette.accent }} />
+              <p className="text-sm" style={{ color: palette.textSecondary }}>
+                {strings.scanningDevice}
+              </p>
+            </div>
+          ) : nativeAndroid && !nativePermissionGranted && songs.length === 0 ? (
+            <div className="h-full flex items-center justify-center">
+              <div
+                className={`w-full max-w-md rounded-[28px] p-7 text-center specular-border glass-sweep-layer ${glassClass}`}
+                style={
+                  {
                     backgroundColor: palette.glassElevatedBg,
-                    borderColor: palette.borderColor,
+                    '--specular-gradient': palette.activeSpecularBorderGradient,
+                  } as React.CSSProperties
+                }
+              >
+                <div className="flex justify-center mb-4 relative z-10">
+                  <Music26Icon size={56} />
+                </div>
+                <h2 className="text-base font-bold relative z-10">{strings.importTitle}</h2>
+                <p
+                  className="text-xs mt-2 leading-relaxed relative z-10"
+                  style={{ color: palette.textSecondary }}
+                >
+                  {strings.permissionSubtitle}
+                </p>
+                <motion.button
+                  whileTap={{ scale: 0.96 }}
+                  onClick={scanNativeDeviceMusic}
+                  className="mt-5 px-6 py-3 rounded-2xl text-sm font-semibold text-white relative z-10 min-h-[44px]"
+                  style={{
+                    backgroundColor: palette.accent,
+                    boxShadow: `0 8px 22px ${palette.accentGlow}`,
                   }}
                 >
-                  <div className="flex justify-center mb-4">
-                    <Music26Icon size={56} />
-                  </div>
-                  <h2 className="text-base font-bold">{strings.importTitle}</h2>
-                  <p
-                    className="text-xs mt-2 leading-relaxed"
-                    style={{ color: palette.textSecondary }}
+                  {strings.grantPermissionBtn}
+                </motion.button>
+              </div>
+            </div>
+          ) : !nativeAndroid && songs.length === 0 ? (
+            <div className="h-full flex items-center justify-center">
+              <div
+                className={`w-full max-w-md rounded-[28px] p-7 text-center specular-border glass-sweep-layer ${glassClass}`}
+                style={
+                  {
+                    backgroundColor: palette.glassElevatedBg,
+                    '--specular-gradient': palette.activeSpecularBorderGradient,
+                  } as React.CSSProperties
+                }
+              >
+                <div className="flex justify-center mb-4 relative z-10">
+                  <Music26Icon size={56} />
+                </div>
+                <h2 className="text-base font-bold relative z-10">{strings.importTitle}</h2>
+                <p
+                  className="text-xs mt-2 leading-relaxed relative z-10"
+                  style={{ color: palette.textSecondary }}
+                >
+                  {strings.importSubtitle}
+                </p>
+                <div className="mt-5 flex flex-col gap-2.5 relative z-10">
+                  <motion.button
+                    whileTap={{ scale: 0.97 }}
+                    onClick={() => folderInputRef.current?.click()}
+                    className="w-full py-3 px-4 rounded-2xl text-sm font-semibold text-white flex items-center justify-center gap-2 min-h-[46px]"
+                    style={{
+                      backgroundColor: palette.accent,
+                      boxShadow: `0 8px 22px ${palette.accentGlow}`,
+                    }}
                   >
-                    {strings.importSubtitle}
-                  </p>
-                  <div className="mt-5 flex flex-col gap-2.5">
-                    <button
-                      onClick={() => folderInputRef.current?.click()}
-                      className="w-full py-3 px-4 rounded-2xl text-sm font-semibold text-white flex items-center justify-center gap-2"
-                      style={{ backgroundColor: palette.accent }}
-                    >
-                      <FolderOpen className="w-4 h-4" />
-                      <span>{strings.pickFolderBtn}</span>
-                    </button>
-                    <button
-                      onClick={() => filesInputRef.current?.click()}
-                      className="w-full py-2.5 px-4 rounded-2xl text-xs font-semibold border flex items-center justify-center gap-2"
-                      style={{
-                        borderColor: palette.borderColor,
+                    <FolderOpen className="w-4 h-4" />
+                    <span>{strings.pickFolderBtn}</span>
+                  </motion.button>
+                  <motion.button
+                    whileTap={{ scale: 0.97 }}
+                    onClick={() => filesInputRef.current?.click()}
+                    className="w-full py-2.5 px-4 rounded-2xl text-xs font-semibold flex items-center justify-center gap-2 specular-border min-h-[44px]"
+                    style={
+                      {
                         backgroundColor: palette.glassBg,
                         color: palette.textPrimary,
-                      }}
-                    >
-                      <FileAudio className="w-4 h-4" />
-                      <span>{strings.pickFilesBtn}</span>
-                    </button>
-                  </div>
+                        '--specular-gradient': palette.specularBorderGradient,
+                      } as React.CSSProperties
+                    }
+                  >
+                    <FileAudio className="w-4 h-4 relative z-10" />
+                    <span className="relative z-10">{strings.pickFilesBtn}</span>
+                  </motion.button>
                 </div>
               </div>
-            ) : selectedTab === 'PLAYLISTS' && !selectedPlaylistId ? (
-              <div className="space-y-2.5">
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={newPlaylistName}
-                    onChange={(e) => setNewPlaylistName(e.target.value)}
-                    placeholder={strings.playlistNameHint}
-                    className={`flex-1 rounded-2xl px-3.5 py-2.5 text-xs border bg-transparent focus:outline-none ${glassClass}`}
-                    style={{
+            </div>
+          ) : selectedTab === 'PLAYLISTS' && !selectedPlaylistId ? (
+            <div className="space-y-2.5">
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={newPlaylistName}
+                  onChange={(e) => setNewPlaylistName(e.target.value)}
+                  placeholder={strings.playlistNameHint}
+                  className={`flex-1 rounded-2xl px-3.5 py-2.5 text-xs bg-transparent focus:outline-none specular-border ${glassClass}`}
+                  style={
+                    {
                       backgroundColor: palette.glassBg,
-                      borderColor: palette.borderColor,
-                    }}
-                  />
-                  <button
-                    onClick={() => handleCreatePlaylist(newPlaylistName)}
-                    className="px-4 rounded-2xl text-xs font-semibold text-white flex items-center gap-1.5 shrink-0"
-                    style={{ backgroundColor: palette.accent }}
-                  >
-                    <Plus className="w-4 h-4" />
-                    <span>{strings.createPlaylist}</span>
-                  </button>
-                </div>
+                      '--specular-gradient': palette.specularBorderGradient,
+                    } as React.CSSProperties
+                  }
+                />
+                <motion.button
+                  whileTap={{ scale: 0.96 }}
+                  onClick={() => handleCreatePlaylist(newPlaylistName)}
+                  className="px-4 rounded-2xl text-xs font-semibold text-white flex items-center gap-1.5 shrink-0 min-h-[42px]"
+                  style={{
+                    backgroundColor: palette.accent,
+                    boxShadow: `0 6px 16px ${palette.accentGlow}`,
+                  }}
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>{strings.createPlaylist}</span>
+                </motion.button>
+              </div>
 
-                {playlists.length === 0 ? (
-                  <div
-                    className={`rounded-3xl border p-6 text-center text-xs ${glassClass}`}
-                    style={{
+              {playlists.length === 0 ? (
+                <div
+                  className={`rounded-3xl p-6 text-center text-xs specular-border ${glassClass}`}
+                  style={
+                    {
                       backgroundColor: palette.glassBg,
-                      borderColor: palette.borderColor,
                       color: palette.textSecondary,
-                    }}
-                  >
-                    {strings.noPlaylists}
-                  </div>
-                ) : (
-                  playlists.map((pl) => (
-                    <div
+                      '--specular-gradient': palette.specularBorderGradient,
+                    } as React.CSSProperties
+                  }
+                >
+                  {strings.noPlaylists}
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                  {playlists.map((pl) => (
+                    <motion.div
                       key={pl.id}
+                      whileTap={{ scale: 0.97 }}
                       onClick={() => setSelectedPlaylistId(pl.id)}
-                      className={`rounded-3xl border p-3.5 flex items-center gap-3 cursor-pointer ${glassClass}`}
-                      style={{
-                        backgroundColor: palette.glassBg,
-                        borderColor: palette.borderColor,
-                      }}
+                      className={`rounded-3xl p-3.5 flex items-center gap-3 cursor-pointer specular-border ${glassClass}`}
+                      style={
+                        {
+                          backgroundColor: palette.glassBg,
+                          '--specular-gradient': palette.specularBorderGradient,
+                        } as React.CSSProperties
+                      }
                     >
                       <div
-                        className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0"
+                        className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 relative z-10"
                         style={{ backgroundColor: `${palette.accent}24` }}
                       >
                         <ListMusic className="w-5 h-5" style={{ color: palette.accent }} />
                       </div>
-                      <div className="min-w-0 flex-1">
+                      <div className="min-w-0 flex-1 relative z-10">
                         <p className="text-sm font-semibold truncate">{pl.name}</p>
                         <p className="text-xs" style={{ color: palette.textSecondary }}>
                           {pl.songIds.length} {strings.tracksUnit}
@@ -781,80 +842,94 @@ export default function App() {
                           e.stopPropagation();
                           updatePlaylists(playlists.filter((p) => p.id !== pl.id));
                         }}
-                        className="p-2"
+                        className="p-2.5 relative z-10 min-w-[40px] min-h-[40px] flex items-center justify-center"
                         style={{ color: palette.textSecondary }}
+                        aria-label="Delete playlist"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
-                    </div>
-                  ))
-                )}
-              </div>
-            ) : filteredSongs.length === 0 ? (
-              <div className="space-y-3">
-                {selectedTab === 'PLAYLISTS' && selectedPlaylistId && (
-                  <button
-                    onClick={() => setSelectedPlaylistId(null)}
-                    className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl border text-xs font-medium ${glassClass}`}
-                    style={{
-                      backgroundColor: palette.glassBg,
-                      borderColor: palette.borderColor,
-                    }}
-                  >
-                    <ArrowLeft className="w-3.5 h-3.5" />
-                    <span>{strings.backToPlaylists}</span>
-                  </button>
-                )}
-                <div
-                  className={`rounded-3xl border p-6 text-center text-xs ${glassClass}`}
-                  style={{
-                    backgroundColor: palette.glassBg,
-                    borderColor: palette.borderColor,
-                    color: palette.textSecondary,
-                  }}
-                >
-                  {selectedTab === 'FAVORITES' ? strings.emptyFavorites : strings.emptySongs}
+                    </motion.div>
+                  ))}
                 </div>
-              </div>
-            ) : (
-              <>
-                {selectedTab === 'PLAYLISTS' && selectedPlaylistId && (
-                  <button
-                    onClick={() => setSelectedPlaylistId(null)}
-                    className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl border text-xs font-medium mb-1 ${glassClass}`}
-                    style={{
+              )}
+            </div>
+          ) : filteredSongs.length === 0 ? (
+            <div className="space-y-3">
+              {selectedTab === 'PLAYLISTS' && selectedPlaylistId && (
+                <button
+                  onClick={() => setSelectedPlaylistId(null)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl text-xs font-medium specular-border ${glassClass}`}
+                  style={
+                    {
                       backgroundColor: palette.glassBg,
-                      borderColor: palette.borderColor,
-                    }}
-                  >
-                    <ArrowLeft className="w-3.5 h-3.5" />
-                    <span>
-                      {playlists.find((p) => p.id === selectedPlaylistId)?.name ??
-                        strings.backToPlaylists}
-                    </span>
-                  </button>
-                )}
+                      '--specular-gradient': palette.specularBorderGradient,
+                    } as React.CSSProperties
+                  }
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>{strings.backToPlaylists}</span>
+                </button>
+              )}
+              <div
+                className={`rounded-3xl p-6 text-center text-xs specular-border ${glassClass}`}
+                style={
+                  {
+                    backgroundColor: palette.glassBg,
+                    color: palette.textSecondary,
+                    '--specular-gradient': palette.specularBorderGradient,
+                  } as React.CSSProperties
+                }
+              >
+                {selectedTab === 'FAVORITES' ? strings.emptyFavorites : strings.emptySongs}
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {selectedTab === 'PLAYLISTS' && selectedPlaylistId && (
+                <button
+                  onClick={() => setSelectedPlaylistId(null)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl text-xs font-medium mb-1 specular-border ${glassClass}`}
+                  style={
+                    {
+                      backgroundColor: palette.glassBg,
+                      '--specular-gradient': palette.specularBorderGradient,
+                    } as React.CSSProperties
+                  }
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>
+                    {playlists.find((p) => p.id === selectedPlaylistId)?.name ??
+                      strings.backToPlaylists}
+                  </span>
+                </button>
+              )}
 
-                {filteredSongs.map((song) => {
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                {filteredSongs.map((song, idx) => {
                   const isActive = song.id === currentSongId;
                   const isFav = favorites.has(song.id);
                   return (
-                    <div
+                    <TouchLightSongCard
                       key={song.id}
+                      index={idx}
+                      isActive={isActive}
+                      accentGlow={palette.accentGlow}
+                      specularGradient={
+                        isActive
+                          ? palette.activeSpecularBorderGradient
+                          : palette.specularBorderGradient
+                      }
+                      backgroundColor={
+                        isActive ? palette.glassElevatedBg : palette.glassBg
+                      }
+                      glassClass={glassClass}
                       onClick={() => {
                         playSong(song);
                         setShowNowPlaying(true);
                       }}
-                      className={`rounded-[24px] border p-2.5 flex items-center gap-3 cursor-pointer transition-colors ${glassClass}`}
-                      style={{
-                        backgroundColor: isActive
-                          ? palette.glassElevatedBg
-                          : palette.glassBg,
-                        borderColor: isActive ? palette.accent : palette.borderColor,
-                      }}
                     >
                       <div
-                        className="w-12 h-12 rounded-2xl overflow-hidden flex items-center justify-center shrink-0"
+                        className="w-12 h-12 rounded-2xl overflow-hidden flex items-center justify-center shrink-0 relative z-10"
                         style={{ backgroundColor: `${palette.accent}24` }}
                       >
                         {song.albumArtUrl ? (
@@ -872,26 +947,16 @@ export default function App() {
                         )}
                       </div>
 
-                      <div className="min-w-0 flex-1">
+                      <div className="min-w-0 flex-1 relative z-10">
                         <div className="flex items-center gap-2">
                           {isActive && (
-                            <div
-                              className="flex items-end gap-[2px] h-3.5 shrink-0"
-                              aria-hidden="true"
-                            >
-                              <span
-                                className={`w-[2.5px] h-full rounded-full ${isPlaying ? 'eq-1' : 'h-1.5'}`}
-                                style={{ backgroundColor: palette.accent }}
-                              />
-                              <span
-                                className={`w-[2.5px] h-full rounded-full ${isPlaying ? 'eq-2' : 'h-3'}`}
-                                style={{ backgroundColor: palette.accent }}
-                              />
-                              <span
-                                className={`w-[2.5px] h-full rounded-full ${isPlaying ? 'eq-3' : 'h-2'}`}
-                                style={{ backgroundColor: palette.accent }}
-                              />
-                            </div>
+                            <AudioSpectrumBars
+                              bands={audioMetrics.bands}
+                              isPlaying={isPlaying}
+                              accent={palette.accent}
+                              barCount={5}
+                              heightClass="h-3.5"
+                            />
                           )}
                           <p
                             className="text-sm font-semibold truncate"
@@ -915,7 +980,7 @@ export default function App() {
                           e.stopPropagation();
                           setSongForPlaylist(song);
                         }}
-                        className="p-2"
+                        className="p-2 relative z-10 min-w-[40px] min-h-[40px] flex items-center justify-center"
                         style={{ color: palette.textSecondary }}
                         aria-label={strings.addToPlaylist}
                       >
@@ -927,7 +992,7 @@ export default function App() {
                           e.stopPropagation();
                           toggleFavorite(song.id);
                         }}
-                        className="p-2"
+                        className="p-2 relative z-10 min-w-[40px] min-h-[40px] flex items-center justify-center"
                         aria-label="Favorite"
                       >
                         <Heart
@@ -938,27 +1003,42 @@ export default function App() {
                           }}
                         />
                       </button>
-                    </div>
+                    </TouchLightSongCard>
                   );
                 })}
-              </>
-            )}
-          </div>
+              </div>
+            </div>
+          )}
+        </div>
 
-          {/* 5. Floating Liquid Glass Mini-Player */}
-          {currentSong && (
-            <div
+        {/* 5. Morphing Floating Liquid Glass Mini-Player */}
+        <AnimatePresence>
+          {currentSong && !showNowPlaying && (
+            <motion.div
+              initial={{ opacity: 0, y: 38, scale: 0.94 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 28, scale: 0.95 }}
+              transition={{ type: 'spring', stiffness: 340, damping: 28 }}
               onClick={() => setShowNowPlaying(true)}
-              className={`absolute bottom-3 left-4 right-4 rounded-[26px] border overflow-hidden cursor-pointer ${glassClass}`}
-              style={{
-                backgroundColor: palette.glassElevatedBg,
-                borderColor: palette.borderColor,
-              }}
+              className={`absolute bottom-3 left-4 right-4 max-w-xl mx-auto rounded-[26px] overflow-hidden cursor-pointer specular-border glass-sweep-layer ${glassClass}`}
+              style={
+                {
+                  backgroundColor: palette.glassElevatedBg,
+                  '--specular-gradient': palette.activeSpecularBorderGradient,
+                  boxShadow: isPlaying
+                    ? `0 14px 36px rgba(0,0,0,0.48), 0 0 24px ${palette.accentGlow}`
+                    : undefined,
+                } as React.CSSProperties
+              }
             >
-              <div className="px-3 py-2.5 flex items-center gap-3">
+              <div className="px-3 py-2.5 flex items-center gap-3 relative z-10">
+                {/* Mini Spinning Disc */}
                 <div
-                  className="w-11 h-11 rounded-2xl overflow-hidden flex items-center justify-center shrink-0"
-                  style={{ backgroundColor: `${palette.accent}28` }}
+                  className="w-11 h-11 rounded-full overflow-hidden flex items-center justify-center shrink-0 border border-white/25 animate-vinyl-spin"
+                  style={{
+                    animationPlayState: isPlaying ? 'running' : 'paused',
+                    backgroundColor: `${palette.accent}28`,
+                  }}
                 >
                   {currentSong.albumArtUrl ? (
                     <img
@@ -968,46 +1048,69 @@ export default function App() {
                       referrerPolicy="no-referrer"
                     />
                   ) : (
-                    <Music className="w-5 h-5" style={{ color: palette.accent }} />
+                    <Music26Icon size={28} />
                   )}
                 </div>
 
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-semibold truncate">{currentSong.title}</p>
+                  <div className="flex items-center gap-2">
+                    <p className="text-sm font-semibold truncate">{currentSong.title}</p>
+                    <AudioSpectrumBars
+                      bands={audioMetrics.bands}
+                      isPlaying={isPlaying}
+                      accent={palette.accent}
+                      barCount={4}
+                      heightClass="h-3"
+                    />
+                  </div>
                   <p className="text-xs truncate" style={{ color: palette.textSecondary }}>
                     {currentSong.artist}
                   </p>
                 </div>
 
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    togglePlayPause();
-                  }}
-                  className="w-10 h-10 rounded-full flex items-center justify-center text-white shrink-0"
-                  style={{ backgroundColor: palette.accent }}
-                  aria-label={isPlaying ? 'Pause' : 'Play'}
-                >
-                  {isPlaying ? (
-                    <Pause className="w-4 h-4" />
-                  ) : (
-                    <Play className="w-4 h-4 ml-0.5" />
-                  )}
-                </button>
+                {/* Bass-Reactive Play/Pause Button */}
+                <div className="relative flex items-center justify-center shrink-0">
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 rounded-full transition-transform duration-75"
+                    style={{
+                      backgroundColor: palette.accent,
+                      opacity: isPlaying ? 0.3 + audioMetrics.bass * 0.32 : 0,
+                      transform: `scale(${isPlaying ? 1.15 + audioMetrics.bass * 0.35 : 1})`,
+                      filter: 'blur(7px)',
+                    }}
+                  />
+                  <motion.button
+                    whileTap={{ scale: 0.9 }}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      togglePlayPause();
+                    }}
+                    className="w-11 h-11 rounded-full flex items-center justify-center text-white relative z-10"
+                    style={{
+                      backgroundColor: palette.accent,
+                      boxShadow: `0 4px 14px ${palette.accentGlow}`,
+                    }}
+                    aria-label={isPlaying ? 'Pause' : 'Play'}
+                  >
+                    <MorphPlayPauseIcon isPlaying={isPlaying} sizeClass="w-4 h-4" />
+                  </motion.button>
+                </div>
 
-                <button
+                <motion.button
+                  whileTap={{ scale: 0.9 }}
                   onClick={(e) => {
                     e.stopPropagation();
                     playNext();
                   }}
-                  className="p-2 shrink-0"
+                  className="p-2 shrink-0 min-w-[40px] min-h-[40px] flex items-center justify-center"
                   aria-label="Next"
                 >
                   <SkipForward className="w-4 h-4" />
-                </button>
+                </motion.button>
               </div>
 
-              <div className="h-[2.5px] bg-white/10">
+              <div className="h-[3px] bg-white/10 relative z-10">
                 <div
                   className="h-full transition-all duration-200"
                   style={{
@@ -1020,13 +1123,63 @@ export default function App() {
                         : 0
                     }%`,
                     backgroundColor: palette.accent,
+                    boxShadow: `0 0 10px ${palette.accentGlow}`,
                   }}
                 />
               </div>
-            </div>
+            </motion.div>
           )}
-        </div>
-      )}
+        </AnimatePresence>
+      </div>
+
+      {/* Morphing Full-Screen Now Playing Sheet */}
+      <AnimatePresence>
+        {showNowPlaying && currentSong && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.24 }}
+            className="fixed inset-0 z-20 backdrop-blur-2xl"
+            style={{
+              backgroundColor: palette.isLight
+                ? 'rgba(235, 240, 247, 0.72)'
+                : 'rgba(7, 8, 15, 0.62)',
+            }}
+          >
+            <NowPlayingView
+              song={currentSong}
+              isPlaying={isPlaying}
+              positionMs={positionMs}
+              durationMs={durationMs}
+              shuffle={shuffle}
+              repeat={repeat}
+              isFavorite={favorites.has(currentSong.id)}
+              tilt8DEnabled={tilt8DEnabled}
+              lyrics={lyrics}
+              lyricsLoading={lyricsLoading}
+              lyricsFromCache={lyricsFromCache}
+              lyricsSource={lyricsSource}
+              lyricsFilter={lyricsFilter}
+              audioMetrics={audioMetrics}
+              strings={strings}
+              palette={palette}
+              onSelectLyricsFilter={setLyricsFilter}
+              onCollapse={() => setShowNowPlaying(false)}
+              onOpenMenu={() => setShowMenu(true)}
+              onSeek={seekTo}
+              onTogglePlayPause={togglePlayPause}
+              onPrev={playPrev}
+              onNext={playNext}
+              onToggleShuffle={() => setShuffle(!shuffle)}
+              onCycleRepeat={() =>
+                setRepeat(repeat === 'OFF' ? 'ALL' : repeat === 'ALL' ? 'ONE' : 'OFF')
+              }
+              onToggleFavorite={() => toggleFavorite(currentSong.id)}
+            />
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Three-Dots Glass Menu Sheet */}
       <GlassMenuSheet

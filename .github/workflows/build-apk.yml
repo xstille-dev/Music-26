@@ -27,19 +27,26 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Accept preinstalled Android SDK licenses
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
 
-      - name: Install dependencies and build web assets
+      - name: Install dependencies, pin Capacitor v6, and build web assets
         run: |
           npm install
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
           npm run build
 
       - name: Initialize Capacitor Android platform
         run: |
+          WEB_DIR="dist"
+          if [ ! -d "dist" ] && [ -d "build" ]; then
+            WEB_DIR="build"
+          fi
           npx esbuild capacitor.config.ts --bundle --platform=node --outfile=capacitor.config.cjs
-          node -e "const cfg=require('./capacitor.config.cjs').default; require('fs').writeFileSync('capacitor.config.json', JSON.stringify(cfg, null, 2));"
+          WEB_DIR="$WEB_DIR" node -e "const fs=require('fs'); const cfg=require('./capacitor.config.cjs').default; cfg.appId='com.haydarzoda.music26'; cfg.appName='Music 26'; cfg.webDir=process.env.WEB_DIR; fs.writeFileSync('capacitor.config.json', JSON.stringify(cfg, null, 2));"
           rm -f capacitor.config.ts capacitor.config.cjs
+          rm -rf android
           npx cap add android
 
       - name: Copy native MediaStore plugin and patch AndroidManifest & strings.xml
@@ -52,9 +59,7 @@ jobs:
 
       - name: Build Debug APK
         run: |
-          cd android
-          chmod +x gradlew
-          ./gradlew assembleDebug
+          cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon
           cd ..
           cp android/app/build/outputs/apk/debug/app-debug.apk Music_26.apk
 

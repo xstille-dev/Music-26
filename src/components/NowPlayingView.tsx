@@ -1,21 +1,22 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { motion } from 'motion/react';
 import {
   ChevronDown,
   Heart,
   Loader2,
   MoreVertical,
   Music,
-  Pause,
-  Play,
   Repeat,
   Repeat1,
   Shuffle,
   SkipBack,
   SkipForward,
 } from 'lucide-react';
+import { AudioReactiveMetrics } from '../hooks/useAudioAnalyser';
 import { AppStrings } from '../i18n/translations';
 import { formatDurationMs } from '../services/lrcParser';
 import { LyricLine, LyricsFilterMode, RepeatMode, Song } from '../types/music';
+import { AudioSpectrumBars, MorphPlayPauseIcon } from './ReactiveVisuals';
 import { GlassThemePalette, Music26Icon } from './themes';
 
 interface NowPlayingViewProps {
@@ -32,6 +33,7 @@ interface NowPlayingViewProps {
   lyricsFromCache: boolean;
   lyricsSource: 'synced' | 'embedded' | 'plain' | 'none';
   lyricsFilter: LyricsFilterMode;
+  audioMetrics: AudioReactiveMetrics;
   strings: AppStrings;
   palette: GlassThemePalette;
   onSelectLyricsFilter: (mode: LyricsFilterMode) => void;
@@ -45,6 +47,17 @@ interface NowPlayingViewProps {
   onCycleRepeat: () => void;
   onToggleFavorite: () => void;
 }
+
+const AMBIENT_PARTICLES = [
+  { id: 'p1', left: '14%', top: '18%', size: 5, depth: 24, dur: '6.5s', delay: '0s' },
+  { id: 'p2', left: '82%', top: '22%', size: 4, depth: 32, dur: '7.8s', delay: '-1.5s' },
+  { id: 'p3', left: '24%', top: '52%', size: 6, depth: 18, dur: '8.4s', delay: '-3.1s' },
+  { id: 'p4', left: '74%', top: '62%', size: 4, depth: 28, dur: '6.9s', delay: '-2.2s' },
+  { id: 'p5', left: '48%', top: '34%', size: 3.5, depth: 36, dur: '9.2s', delay: '-4.0s' },
+  { id: 'p6', left: '16%', top: '82%', size: 4.5, depth: 20, dur: '7.2s', delay: '-0.8s' },
+  { id: 'p7', left: '86%', top: '80%', size: 5.5, depth: 26, dur: '8.8s', delay: '-2.7s' },
+  { id: 'p8', left: '54%', top: '76%', size: 3.5, depth: 22, dur: '7.6s', delay: '-1.2s' },
+];
 
 export const NowPlayingView: React.FC<NowPlayingViewProps> = ({
   song,
@@ -60,6 +73,7 @@ export const NowPlayingView: React.FC<NowPlayingViewProps> = ({
   lyricsFromCache,
   lyricsSource,
   lyricsFilter,
+  audioMetrics,
   strings,
   palette,
   onSelectLyricsFilter,
@@ -100,11 +114,11 @@ export const NowPlayingView: React.FC<NowPlayingViewProps> = ({
 
       const dBeta = e.beta - baseOrientation.current.beta;
       const dGamma = e.gamma - baseOrientation.current.gamma;
-      const targetRx = Math.max(-12, Math.min(12, -dBeta * 0.35));
-      const targetRy = Math.max(-12, Math.min(12, dGamma * 0.35));
+      const targetRx = Math.max(-13, Math.min(13, -dBeta * 0.35));
+      const targetRy = Math.max(-13, Math.min(13, dGamma * 0.35));
       setTilt((prev) => ({
-        rx: prev.rx + (targetRx - prev.rx) * 0.2,
-        ry: prev.ry + (targetRy - prev.ry) * 0.2,
+        rx: prev.rx + (targetRx - prev.rx) * 0.22,
+        ry: prev.ry + (targetRy - prev.ry) * 0.22,
       }));
     };
 
@@ -136,43 +150,78 @@ export const NowPlayingView: React.FC<NowPlayingViewProps> = ({
 
   const effectiveDuration = Math.max(1, durationMs || song.durationMs || 1);
   const displayedPos = isDraggingSeek ? seekPreviewMs : positionMs;
+  const progressPct = Math.min(100, Math.max(0, (displayedPos / effectiveDuration) * 100));
 
   const glassClass = palette.isLight ? 'liquid-glass-light' : 'liquid-glass';
+  const bassScale = 1 + audioMetrics.bass * 0.38;
+  const midScale = 1 + audioMetrics.mid * 0.22;
 
   return (
-    <div className="h-full w-full flex flex-col px-4 pt-3 pb-5 max-w-md mx-auto select-none">
-      {/* Top Bar: Collapse + Compact 48x48px spinning vinyl disc + Title/Artist + Menu */}
+    <motion.div
+      initial={{ opacity: 0, y: 54, scale: 0.96 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      exit={{ opacity: 0, y: 64, scale: 0.96 }}
+      transition={{ type: 'spring', stiffness: 310, damping: 28, mass: 0.85 }}
+      className="h-full w-full flex flex-col px-4 pt-3 pb-5 max-w-xl mx-auto select-none relative z-20"
+    >
+      {/* Top Bar: Collapse + Grooved 48x48px spinning vinyl disc + Title/Artist + Spectrum + Menu */}
       <header className="flex items-center gap-3 py-1.5 shrink-0">
-        <button
+        <motion.button
+          whileTap={{ scale: 0.9 }}
           onClick={onCollapse}
-          className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 border transition-transform active:scale-95 ${glassClass}`}
-          style={{
-            backgroundColor: palette.glassBg,
-            borderColor: palette.borderColor,
-            color: palette.textPrimary,
-          }}
+          className={`w-11 h-11 rounded-full flex items-center justify-center shrink-0 specular-border ${glassClass}`}
+          style={
+            {
+              backgroundColor: palette.glassBg,
+              color: palette.textPrimary,
+              '--specular-gradient': palette.specularBorderGradient,
+            } as React.CSSProperties
+          }
           aria-label="Back"
         >
           <ChevronDown className="w-5 h-5" />
-        </button>
+        </motion.button>
 
-        {/* Compact 48x48px spinning vinyl disc */}
+        {/* Compact 48x48px grooved vinyl disc with rotating light reflections */}
         <div
-          className={`w-12 h-12 rounded-full bg-zinc-950 border border-white/25 flex items-center justify-center shrink-0 relative overflow-hidden ${
-            isPlaying ? 'animate-vinyl-spin' : ''
-          }`}
+          className="w-12 h-12 rounded-full relative flex items-center justify-center shrink-0 shadow-lg"
+          style={{
+            boxShadow: isPlaying
+              ? `0 0 ${14 + audioMetrics.bass * 18}px ${palette.accentGlow}`
+              : '0 6px 18px rgba(0,0,0,0.45)',
+          }}
         >
-          {song.albumArtUrl ? (
-            <img
-              src={song.albumArtUrl}
-              alt={song.album}
-              className="w-7 h-7 rounded-full object-cover"
-              referrerPolicy="no-referrer"
+          <div
+            className="w-full h-full rounded-full flex items-center justify-center relative overflow-hidden animate-vinyl-spin border border-white/25"
+            style={{
+              animationPlayState: isPlaying ? 'running' : 'paused',
+              background:
+                'repeating-radial-gradient(circle at center, #08090d 0px, #08090d 2px, #1b1e2b 3px, #0b0c12 4.5px)',
+            }}
+          >
+            {/* Rotating specular vinyl light reflection */}
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 rounded-full pointer-events-none"
+              style={{
+                background:
+                  'conic-gradient(from 35deg, transparent 0deg, rgba(255,255,255,0.24) 24deg, transparent 62deg, transparent 180deg, rgba(255,255,255,0.18) 208deg, transparent 248deg)',
+              }}
             />
-          ) : (
-            <Music26Icon size={26} />
-          )}
-          <div className="absolute w-2 h-2 rounded-full bg-black border border-white/40" />
+            {song.albumArtUrl ? (
+              <img
+                src={song.albumArtUrl}
+                alt={song.album}
+                className="w-6 h-6 rounded-full object-cover relative z-10 ring-1 ring-white/40"
+                referrerPolicy="no-referrer"
+              />
+            ) : (
+              <div className="relative z-10">
+                <Music26Icon size={24} />
+              </div>
+            )}
+            <div className="absolute w-2 h-2 rounded-full bg-[#07080F] border border-white/55 z-20" />
+          </div>
         </div>
 
         <div className="min-w-0 flex-1">
@@ -182,33 +231,45 @@ export const NowPlayingView: React.FC<NowPlayingViewProps> = ({
           >
             {song.title}
           </h2>
-          <p
-            className="text-xs truncate"
-            style={{ color: palette.textSecondary }}
-          >
-            {song.artist}
-          </p>
+          <div className="flex items-center gap-2 mt-0.5">
+            <p
+              className="text-xs truncate"
+              style={{ color: palette.textSecondary }}
+            >
+              {song.artist}
+            </p>
+            <AudioSpectrumBars
+              bands={audioMetrics.bands}
+              isPlaying={isPlaying}
+              accent={palette.accent}
+              barCount={4}
+              heightClass="h-3"
+            />
+          </div>
         </div>
 
-        <button
+        <motion.button
+          whileTap={{ scale: 0.9 }}
           onClick={onOpenMenu}
-          className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 border transition-transform active:scale-95 ${glassClass}`}
-          style={{
-            backgroundColor: palette.glassBg,
-            borderColor: palette.borderColor,
-            color: palette.textPrimary,
-          }}
+          className={`w-11 h-11 rounded-full flex items-center justify-center shrink-0 specular-border ${glassClass}`}
+          style={
+            {
+              backgroundColor: palette.glassBg,
+              color: palette.textPrimary,
+              '--specular-gradient': palette.specularBorderGradient,
+            } as React.CSSProperties
+          }
           aria-label="Menu"
         >
           <MoreVertical className="w-5 h-5" />
-        </button>
+        </motion.button>
       </header>
 
-      {/* Center Stage: 8D Liquid Glass Spatial Lyrics Window */}
+      {/* Center Stage: Kinetic 8D Liquid Glass Spatial Lyrics Window (perspective: 1100px) */}
       <div
         ref={stageRef}
         className="flex-1 my-3 min-h-0 relative"
-        style={{ perspective: '1000px' }}
+        style={{ perspective: '1100px' }}
         onPointerMove={(e) => {
           if (!tilt8DEnabled) return;
           if (e.pointerType === 'touch' && e.buttons === 0) return;
@@ -217,8 +278,8 @@ export const NowPlayingView: React.FC<NowPlayingViewProps> = ({
           const ny = (e.clientY - rect.top) / rect.height - 0.5;
           pointerDragging.current = true;
           setTilt({
-            rx: Math.max(-14, Math.min(14, -ny * 20)),
-            ry: Math.max(-14, Math.min(14, nx * 20)),
+            rx: Math.max(-14, Math.min(14, -ny * 22)),
+            ry: Math.max(-14, Math.min(14, nx * 22)),
           });
         }}
         onPointerUp={() => {
@@ -231,41 +292,84 @@ export const NowPlayingView: React.FC<NowPlayingViewProps> = ({
         }}
       >
         <div
-          className={`w-full h-full rounded-[28px] border relative overflow-hidden flex flex-col p-3.5 transition-transform duration-150 ease-out ${glassClass}`}
-          style={{
-            backgroundColor: palette.glassBg,
-            borderColor: palette.borderColor,
-            transformStyle: 'preserve-3d',
-            transform: tilt8DEnabled
-              ? `rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg)`
-              : 'none',
-          }}
+          className={`w-full h-full rounded-[28px] relative overflow-hidden flex flex-col p-3.5 transition-transform duration-150 ease-out specular-border glass-sweep-layer ${glassClass}`}
+          style={
+            {
+              backgroundColor: palette.glassBg,
+              '--specular-gradient': palette.activeSpecularBorderGradient,
+              transformStyle: 'preserve-3d',
+              transform: tilt8DEnabled
+                ? `rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg)`
+                : 'none',
+            } as React.CSSProperties
+          }
         >
-          {/* Layered 8D Ambient Parallax Rings & Light Refraction */}
+          {/* Multi-Depth 8D Concentric Rings, Floating Light Particles & Dynamic Refraction */}
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 overflow-hidden rounded-[28px]"
           >
+            {/* Outer Audio-Reactive Concentric Ring */}
             <div
-              className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-64 h-64 rounded-full border transition-transform duration-150"
+              className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-72 h-72 rounded-full border transition-transform duration-150"
               style={{
-                borderColor: `${palette.accent}26`,
-                transform: `translate3d(${-tilt.ry * 1.8}px, ${tilt.rx * 1.8}px, -24px)`,
+                borderColor: `${palette.accent}42`,
+                boxShadow: isPlaying
+                  ? `0 0 36px ${palette.accentGlow}`
+                  : 'none',
+                transform: `translate3d(${-tilt.ry * 2.1}px, ${tilt.rx * 2.1}px, -28px) scale(${bassScale * 0.92})`,
               }}
             />
+
+            {/* Middle Depth Ring */}
             <div
-              className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-44 h-44 rounded-full border transition-transform duration-150"
+              className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-48 h-48 rounded-full border transition-transform duration-150"
               style={{
-                borderColor: 'rgba(255,255,255,0.08)',
-                transform: `translate3d(${-tilt.ry * 3.0}px, ${tilt.rx * 3.0}px, -12px)`,
+                borderColor: 'rgba(255,255,255,0.16)',
+                transform: `translate3d(${-tilt.ry * 3.4}px, ${tilt.rx * 3.4}px, -14px) scale(${midScale})`,
               }}
             />
+
+            {/* Inner Core Glow Ring */}
+            <div
+              className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-28 h-28 rounded-full transition-transform duration-150"
+              style={{
+                background: `radial-gradient(circle, ${palette.accent}28, transparent 70%)`,
+                transform: `translate3d(${-tilt.ry * 4.2}px, ${tilt.rx * 4.2}px, -6px) scale(${bassScale})`,
+              }}
+            />
+
+            {/* Subtle Drifting Ambient Light Particles */}
+            {AMBIENT_PARTICLES.map((p) => (
+              <span
+                key={p.id}
+                className="absolute rounded-full animate-particle"
+                style={
+                  {
+                    left: p.left,
+                    top: p.top,
+                    width: p.size,
+                    height: p.size,
+                    backgroundColor:
+                      p.id.charCodeAt(1) % 2 === 0 ? '#FFFFFF' : palette.accent,
+                    boxShadow: `0 0 ${p.size * 3}px ${palette.accentGlow}`,
+                    transform: `translate3d(${-tilt.ry * (p.depth * 0.12)}px, ${
+                      tilt.rx * (p.depth * 0.12)
+                    }px, ${p.depth}px)`,
+                    '--dur': p.dur,
+                    '--delay': p.delay,
+                  } as React.CSSProperties
+                }
+              />
+            ))}
+
+            {/* Tilt-Driven Specular Glass Spotlight */}
             <div
               className="absolute inset-0 transition-opacity duration-200"
               style={{
-                background: `radial-gradient(circle at ${50 + tilt.ry * 2.4}% ${
-                  18 - tilt.rx * 2.2
-                }%, rgba(255,255,255,0.16), transparent 62%)`,
+                background: `radial-gradient(circle at ${50 + tilt.ry * 2.6}% ${
+                  20 - tilt.rx * 2.4
+                }%, rgba(255,255,255,0.22), transparent 62%)`,
               }}
             />
           </div>
@@ -275,8 +379,9 @@ export const NowPlayingView: React.FC<NowPlayingViewProps> = ({
             className="relative z-10 grid grid-cols-3 gap-1 p-1 rounded-2xl mb-2.5 shrink-0"
             style={{
               backgroundColor: palette.isLight
-                ? 'rgba(15, 23, 42, 0.06)'
-                : 'rgba(0, 0, 0, 0.25)',
+                ? 'rgba(15, 23, 42, 0.08)'
+                : 'rgba(0, 0, 0, 0.34)',
+              transform: 'translateZ(12px)',
             }}
           >
             {(
@@ -291,10 +396,11 @@ export const NowPlayingView: React.FC<NowPlayingViewProps> = ({
                 <button
                   key={mode}
                   onClick={() => onSelectLyricsFilter(mode)}
-                  className="py-1.5 px-1.5 rounded-xl text-[11px] font-semibold truncate transition-colors"
+                  className="py-1.5 px-1.5 rounded-xl text-[11px] font-semibold truncate transition-all duration-200 min-h-[34px]"
                   style={{
                     backgroundColor: active ? palette.accent : 'transparent',
                     color: active ? '#FFFFFF' : palette.textSecondary,
+                    boxShadow: active ? `0 4px 14px ${palette.accentGlow}` : 'none',
                   }}
                 >
                   {label}
@@ -307,7 +413,7 @@ export const NowPlayingView: React.FC<NowPlayingViewProps> = ({
           {!lyricsLoading && lyrics.length > 0 && (
             <div
               className="relative z-10 text-[11px] px-1 pb-2 flex items-center justify-between shrink-0"
-              style={{ color: palette.textSecondary }}
+              style={{ color: palette.textSecondary, transform: 'translateZ(14px)' }}
             >
               <span>
                 {lyricsFromCache
@@ -319,10 +425,10 @@ export const NowPlayingView: React.FC<NowPlayingViewProps> = ({
             </div>
           )}
 
-          {/* Scrollable 3-Layer Synchronized Lyrics */}
+          {/* Scrollable Kinetic 3-Layer Synchronized Lyrics */}
           <div
-            className="relative z-10 flex-1 overflow-y-auto no-scrollbar space-y-2.5 pr-0.5"
-            style={{ transform: 'translateZ(18px)' }}
+            className="relative z-10 flex-1 overflow-y-auto no-scrollbar space-y-2.5 px-0.5 py-1"
+            style={{ transform: 'translateZ(24px)' }}
           >
             {lyricsLoading ? (
               <div className="h-full flex flex-col items-center justify-center text-center px-4 gap-3">
@@ -341,7 +447,7 @@ export const NowPlayingView: React.FC<NowPlayingViewProps> = ({
               <div className="h-full flex flex-col items-center justify-center text-center px-5 gap-3">
                 <div
                   className="w-14 h-14 rounded-2xl flex items-center justify-center"
-                  style={{ backgroundColor: `${palette.accent}22` }}
+                  style={{ backgroundColor: `${palette.accent}24` }}
                 >
                   <Music className="w-7 h-7" style={{ color: palette.accent }} />
                 </div>
@@ -362,28 +468,47 @@ export const NowPlayingView: React.FC<NowPlayingViewProps> = ({
               lyrics.map((line, idx) => {
                 const isActive = idx === activeIndex;
                 return (
-                  <button
+                  <motion.button
                     key={line.id}
                     ref={isActive ? activeLineRef : undefined}
+                    initial={false}
+                    animate={{
+                      scale: isActive ? 1.03 : 0.99,
+                      opacity: isActive ? 1 : 0.72,
+                    }}
+                    whileTap={{ scale: 0.98 }}
+                    transition={{ type: 'spring', stiffness: 320, damping: 24 }}
                     onClick={() => {
                       if (line.timestampMs !== null) {
                         onSeek(line.timestampMs);
                       }
                     }}
-                    className="w-full text-left rounded-2xl px-3.5 py-2.5 border transition-all duration-200"
+                    className="w-full text-left rounded-2xl px-3.5 py-2.5 border transition-colors duration-200 origin-center"
                     style={{
                       backgroundColor: isActive
-                        ? `${palette.accent}26`
+                        ? palette.isLight
+                          ? 'rgba(242, 82, 82, 0.14)'
+                          : `${palette.accent}2C`
                         : palette.isLight
-                        ? 'rgba(255,255,255,0.45)'
-                        : 'rgba(255,255,255,0.04)',
+                        ? 'rgba(255,255,255,0.52)'
+                        : 'rgba(255,255,255,0.05)',
                       borderColor: isActive
-                        ? `${palette.accent}88`
-                        : 'rgba(255,255,255,0.08)',
+                        ? palette.accent
+                        : palette.isLight
+                        ? 'rgba(15,23,42,0.08)'
+                        : 'rgba(255,255,255,0.1)',
+                      boxShadow: isActive
+                        ? `0 8px 26px ${palette.accentGlow}, inset 0 1px 0 rgba(255,255,255,0.38)`
+                        : 'none',
                     }}
                   >
                     {lyricsFilter !== 'PRON_TRANS' && (
-                      <div>
+                      <motion.div
+                        key={`orig-${line.id}-${lyricsFilter}-${isActive ? 'a' : 'i'}`}
+                        initial={{ opacity: 0.75, y: 2 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.24 }}
+                      >
                         <span
                           className="block text-[10px] font-semibold"
                           style={{ color: palette.textSecondary }}
@@ -398,11 +523,17 @@ export const NowPlayingView: React.FC<NowPlayingViewProps> = ({
                         >
                           {line.original}
                         </span>
-                      </div>
+                      </motion.div>
                     )}
 
                     {lyricsFilter !== 'ORIGINAL' && line.pronunciation && (
-                      <div className={lyricsFilter === 'ALL' ? 'mt-1.5' : ''}>
+                      <motion.div
+                        key={`pron-${line.id}-${lyricsFilter}-${isActive ? 'a' : 'i'}`}
+                        initial={{ opacity: 0.7, y: 3 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.28, delay: 0.03 }}
+                        className={lyricsFilter === 'ALL' ? 'mt-1.5' : ''}
+                      >
                         <span
                           className="block text-[10px] font-semibold"
                           style={{ color: palette.accent }}
@@ -419,11 +550,17 @@ export const NowPlayingView: React.FC<NowPlayingViewProps> = ({
                         >
                           {line.pronunciation}
                         </span>
-                      </div>
+                      </motion.div>
                     )}
 
                     {lyricsFilter !== 'ORIGINAL' && line.translation && (
-                      <div className="mt-1.5">
+                      <motion.div
+                        key={`trans-${line.id}-${lyricsFilter}-${isActive ? 'a' : 'i'}`}
+                        initial={{ opacity: 0.65, y: 4 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.32, delay: 0.06 }}
+                        className="mt-1.5"
+                      >
                         <span
                           className="block text-[10px] font-semibold"
                           style={{ color: palette.textSecondary }}
@@ -432,13 +569,17 @@ export const NowPlayingView: React.FC<NowPlayingViewProps> = ({
                         </span>
                         <span
                           className="block text-[13px] leading-snug"
-                          style={{ color: palette.textSecondary }}
+                          style={{
+                            color: isActive
+                              ? palette.textPrimary
+                              : palette.textSecondary,
+                          }}
                         >
                           {line.translation}
                         </span>
-                      </div>
+                      </motion.div>
                     )}
-                  </button>
+                  </motion.button>
                 );
               })
             )}
@@ -446,8 +587,8 @@ export const NowPlayingView: React.FC<NowPlayingViewProps> = ({
         </div>
       </div>
 
-      {/* Bottom Seek Bar + Transport Controls */}
-      <div className="shrink-0 space-y-2.5">
+      {/* Bottom Glowing Progress Scrubber + Bass-Reactive Transport Controls */}
+      <div className="shrink-0 space-y-3">
         <div>
           <input
             type="range"
@@ -464,11 +605,22 @@ export const NowPlayingView: React.FC<NowPlayingViewProps> = ({
               setIsDraggingSeek(false);
               onSeek(targetMs);
             }}
-            className="w-full h-1.5 rounded-full cursor-pointer"
-            style={{ accentColor: palette.accent }}
+            className="w-full glass-scrubber"
+            style={
+              {
+                '--scrubber-accent': palette.accent,
+                '--scrubber-glow': palette.accentGlow,
+                background: `linear-gradient(90deg, ${palette.accent} 0%, ${palette.accent} ${progressPct}%, ${
+                  palette.isLight ? 'rgba(15,23,42,0.14)' : 'rgba(255,255,255,0.16)'
+                } ${progressPct}%)`,
+                boxShadow: isPlaying
+                  ? `0 0 ${10 + audioMetrics.energy * 14}px ${palette.accentGlow}`
+                  : 'none',
+              } as React.CSSProperties
+            }
           />
           <div
-            className="flex justify-between text-xs mt-1 tabular-nums"
+            className="flex justify-between text-xs mt-1.5 tabular-nums font-medium"
             style={{ color: palette.textSecondary }}
           >
             <span>{formatDurationMs(displayedPos)}</span>
@@ -477,56 +629,77 @@ export const NowPlayingView: React.FC<NowPlayingViewProps> = ({
         </div>
 
         <div
-          className={`rounded-[28px] px-3 py-2.5 border flex items-center justify-between ${glassClass}`}
-          style={{
-            backgroundColor: palette.glassElevatedBg,
-            borderColor: palette.borderColor,
-          }}
+          className={`rounded-[28px] px-3 py-2.5 flex items-center justify-between specular-border ${glassClass}`}
+          style={
+            {
+              backgroundColor: palette.glassElevatedBg,
+              '--specular-gradient': palette.specularBorderGradient,
+            } as React.CSSProperties
+          }
         >
-          <button
+          <motion.button
+            whileTap={{ scale: 0.88 }}
             onClick={onToggleShuffle}
-            className="w-10 h-10 rounded-full flex items-center justify-center"
+            className="w-11 h-11 rounded-full flex items-center justify-center relative z-10"
             style={{ color: shuffle ? palette.accent : palette.textSecondary }}
             aria-label="Shuffle"
           >
             <Shuffle className="w-4 h-4" />
-          </button>
+          </motion.button>
 
-          <button
+          <motion.button
+            whileTap={{ scale: 0.88 }}
             onClick={onPrev}
-            className="w-11 h-11 rounded-full flex items-center justify-center active:scale-90 transition-transform"
+            className="w-11 h-11 rounded-full flex items-center justify-center relative z-10"
             style={{ color: palette.textPrimary }}
             aria-label="Previous"
           >
             <SkipBack className="w-6 h-6" />
-          </button>
+          </motion.button>
 
-          <button
-            onClick={onTogglePlayPause}
-            className="w-14 h-14 rounded-full flex items-center justify-center text-white shadow-lg active:scale-95 transition-transform"
-            style={{ backgroundColor: palette.accent }}
-            aria-label={isPlaying ? 'Pause' : 'Play'}
-          >
-            {isPlaying ? (
-              <Pause className="w-6 h-6" />
-            ) : (
-              <Play className="w-6 h-6 ml-0.5" />
-            )}
-          </button>
+          {/* Play/Pause CTA with Bass-Reactive Pulsing Halo */}
+          <div className="relative flex items-center justify-center z-10">
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 rounded-full transition-transform duration-75"
+              style={{
+                backgroundColor: palette.accent,
+                opacity: isPlaying ? 0.28 + audioMetrics.bass * 0.34 : 0,
+                transform: `scale(${isPlaying ? 1.16 + audioMetrics.bass * 0.42 : 1})`,
+                filter: 'blur(10px)',
+              }}
+            />
+            <motion.button
+              whileTap={{ scale: 0.92 }}
+              onClick={onTogglePlayPause}
+              className="w-14 h-14 rounded-full flex items-center justify-center text-white relative z-10"
+              style={{
+                backgroundColor: palette.accent,
+                boxShadow: isPlaying
+                  ? `0 6px ${20 + audioMetrics.bass * 20}px ${palette.accentGlow}, inset 0 1px 0 rgba(255,255,255,0.45)`
+                  : `0 6px 18px ${palette.accentGlow}, inset 0 1px 0 rgba(255,255,255,0.38)`,
+              }}
+              aria-label={isPlaying ? 'Pause' : 'Play'}
+            >
+              <MorphPlayPauseIcon isPlaying={isPlaying} sizeClass="w-6 h-6" />
+            </motion.button>
+          </div>
 
-          <button
+          <motion.button
+            whileTap={{ scale: 0.88 }}
             onClick={onNext}
-            className="w-11 h-11 rounded-full flex items-center justify-center active:scale-90 transition-transform"
+            className="w-11 h-11 rounded-full flex items-center justify-center relative z-10"
             style={{ color: palette.textPrimary }}
             aria-label="Next"
           >
             <SkipForward className="w-6 h-6" />
-          </button>
+          </motion.button>
 
-          <div className="flex items-center">
-            <button
+          <div className="flex items-center relative z-10">
+            <motion.button
+              whileTap={{ scale: 0.88 }}
               onClick={onCycleRepeat}
-              className="w-9 h-9 rounded-full flex items-center justify-center"
+              className="w-10 h-11 rounded-full flex items-center justify-center"
               style={{
                 color: repeat !== 'OFF' ? palette.accent : palette.textSecondary,
               }}
@@ -537,10 +710,11 @@ export const NowPlayingView: React.FC<NowPlayingViewProps> = ({
               ) : (
                 <Repeat className="w-4 h-4" />
               )}
-            </button>
-            <button
+            </motion.button>
+            <motion.button
+              whileTap={{ scale: 0.88 }}
               onClick={onToggleFavorite}
-              className="w-9 h-9 rounded-full flex items-center justify-center"
+              className="w-10 h-11 rounded-full flex items-center justify-center"
               aria-label="Favorite"
             >
               <Heart
@@ -550,10 +724,10 @@ export const NowPlayingView: React.FC<NowPlayingViewProps> = ({
                   color: isFavorite ? palette.accent : palette.textSecondary,
                 }}
               />
-            </button>
+            </motion.button>
           </div>
         </div>
       </div>
-    </div>
+    </motion.div>
   );
 };
