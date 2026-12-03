@@ -33,8 +33,7 @@ jobs:
 
       - name: Install dependencies, pin Capacitor v6, and build web assets
         run: |
-          npm install
-          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          npm install --legacy-peer-deps && npm install --legacy-peer-deps @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
           npm run build
 
       - name: Initialize Capacitor Android platform
