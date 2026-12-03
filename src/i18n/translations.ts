@@ -57,6 +57,7 @@ export interface AppStrings {
   lyricsNotFound: string;
   lyricsOfflineCached: string;
   lyricsSourceSynced: string;
+  lyricsSyncBtn: string;
   langTajik: string;
   langEnglish: string;
   langRussian: string;
@@ -103,7 +104,7 @@ export const TRANSLATIONS: Record<AppLanguage, AppStrings> = {
     menuTilt8D: 'Ҳаракати 8D (Гироскоп)',
     menuAbout: 'Дар бораи мо',
     aboutCredit: 'Created by Haydarzoda',
-    aboutDescription: 'Плеери мусиқии Мелокс (MELOX) бо интерфейси шишагини iOS 26 Liquid Glass, дарёфти худкори матн, тарзи хондан ва тарҷумаи тоҷикӣ.',
+    aboutDescription: 'Плеери мусиқии Мелокс (MELOX) бо интерфейси шишагини iOS 26 Liquid Glass, дарёфти худкори матн, тарзи хондан ва тарҷума.',
     aboutModalTitle: 'Дар бораи мо',
     githubRepoLabel: 'Анбори GitHub (GitHub Repository)',
     githubRepoPlaceholder: 'xstille-dev/Music-26',
@@ -116,10 +117,11 @@ export const TRANSLATIONS: Record<AppLanguage, AppStrings> = {
     layerOriginal: 'Матни аслӣ',
     layerPronunciation: 'Тарзи хондан',
     layerTranslation: 'Тарҷума',
-    fetchingLyrics: 'Дарёфти худкори матн ва тарҷумаи тоҷикӣ...',
+    fetchingLyrics: 'Дарёфти худкори матн ва тарҷума...',
     lyricsNotFound: 'Матни ҳамоҳанг барои ин суруд дар базаи онлайн ёфт нашуд.',
     lyricsOfflineCached: 'Аз хотираи офлайн бор шуд',
     lyricsSourceSynced: 'Матни ҳамоҳангшуда',
+    lyricsSyncBtn: 'Ҳамоҳанг',
     langTajik: 'Тоҷикӣ',
     langEnglish: 'Англисӣ',
     langRussian: 'Русӣ',
@@ -164,7 +166,7 @@ export const TRANSLATIONS: Record<AppLanguage, AppStrings> = {
     menuTilt8D: '8D Lyrics Tilt',
     menuAbout: 'About',
     aboutCredit: 'Created by Haydarzoda',
-    aboutDescription: 'MELOX Liquid Glass music player featuring automatic synced lyrics, Tajik Cyrillic reading, and line-by-line Tajik translation.',
+    aboutDescription: 'MELOX Liquid Glass music player featuring automatic synced lyrics, phonetic reading guides, and line-by-line translations.',
     aboutModalTitle: 'About',
     githubRepoLabel: 'GitHub Repository',
     githubRepoPlaceholder: 'xstille-dev/Music-26',
@@ -177,10 +179,11 @@ export const TRANSLATIONS: Record<AppLanguage, AppStrings> = {
     layerOriginal: 'Original',
     layerPronunciation: 'Pronunciation',
     layerTranslation: 'Translation',
-    fetchingLyrics: 'Automatically fetching synced lyrics and Tajik translation...',
+    fetchingLyrics: 'Automatically fetching synced lyrics and translation...',
     lyricsNotFound: 'No synced lyrics were found online for this track.',
     lyricsOfflineCached: 'Loaded from offline cache',
     lyricsSourceSynced: 'Synced lyrics',
+    lyricsSyncBtn: 'Sync / Follow',
     langTajik: 'Tajik',
     langEnglish: 'English',
     langRussian: 'Russian',
@@ -225,7 +228,7 @@ export const TRANSLATIONS: Record<AppLanguage, AppStrings> = {
     menuTilt8D: '8D наклон текста',
     menuAbout: 'О приложении',
     aboutCredit: 'Created by Haydarzoda',
-    aboutDescription: 'Музыкальный плеер Мелокс (MELOX) в стиле iOS 26 Liquid Glass с автозагрузкой текстов, таджикской транскрипцией и переводом.',
+    aboutDescription: 'Музыкальный плеер Мелокс (MELOX) в стиле iOS 26 Liquid Glass с автозагрузкой текстов, транскрипцией и переводом.',
     aboutModalTitle: 'О приложении',
     githubRepoLabel: 'Репозиторий GitHub',
     githubRepoPlaceholder: 'xstille-dev/Music-26',
@@ -238,10 +241,11 @@ export const TRANSLATIONS: Record<AppLanguage, AppStrings> = {
     layerOriginal: 'Оригинал',
     layerPronunciation: 'Транскрипция',
     layerTranslation: 'Перевод',
-    fetchingLyrics: 'Автоматический поиск текста и перевод на таджикский...',
+    fetchingLyrics: 'Автоматический поиск текста и перевод...',
     lyricsNotFound: 'Синхронизированный текст для этого трека не найден.',
     lyricsOfflineCached: 'Загружено из офлайн-кэша',
     lyricsSourceSynced: 'Синхронизированный текст',
+    lyricsSyncBtn: 'Следить',
     langTajik: 'Таджикский',
     langEnglish: 'Английский',
     langRussian: 'Русский',

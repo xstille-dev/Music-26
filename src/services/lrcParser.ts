@@ -1,5 +1,27 @@
 import { LyricLine } from '../types/music';
 
+function isNonLyricCreditLine(text: string): boolean {
+  const cleaned = text.trim();
+  if (!cleaned) return true;
+  if (/^\[[a-zA-Z0-9_-]+:.*\]$/.test(cleaned)) return true;
+  if (
+    /^(lyrics|words|music|written|composed|produced|arranged|mixed|mastered|vocals|performed|recording|copyright|publisher|transcribed)\s*(by|:|-)/i.test(
+      cleaned
+    )
+  ) {
+    return true;
+  }
+  if (
+    /^(letra|composição|composicao|produção|producao|paroles|musique|текст|слова|музыка|автор|продюсер|аранжировка|ترانه|شعر|آهنگ|تنظیم)\s*(by|:|-|\/)/i.test(
+      cleaned
+    )
+  ) {
+    return true;
+  }
+  if (/^[♪♫•.\-_\s]+$/.test(cleaned)) return true;
+  return false;
+}
+
 export function parseLrcText(rawText: string): LyricLine[] {
   const tagRegex = /\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]/g;
   const result: LyricLine[] = [];
@@ -8,12 +30,12 @@ export function parseLrcText(rawText: string): LyricLine[] {
     const trimmed = raw.trim();
     if (!trimmed) continue;
     // Skip LRC header metadata like [ar:...], [ti:...], [al:...], [length:...]
-    if (/^\[[a-zA-Z]+:.*\]$/.test(trimmed)) continue;
+    if (/^\[[a-zA-Z0-9_-]+:.*\]$/.test(trimmed)) continue;
 
     const matches = [...trimmed.matchAll(tagRegex)];
     if (matches.length > 0) {
       const original = trimmed.replace(tagRegex, '').trim();
-      if (!original) continue;
+      if (!original || isNonLyricCreditLine(original)) continue;
 
       for (const m of matches) {
         const mins = Number(m[1] || 0);
@@ -34,6 +56,7 @@ export function parseLrcText(rawText: string): LyricLine[] {
         });
       }
     } else {
+      if (isNonLyricCreditLine(trimmed)) continue;
       result.push({
         id: `plain-${result.length}`,
         timestampMs: null,

@@ -51,12 +51,13 @@ const RUSSIAN_TO_TJ: Record<string, string> = {
 };
 
 const RUSSIAN_TO_EN: Record<string, string> = {
-  'а': 'a', 'б': 'b', 'в': 'v', 'г': 'g', 'д': 'd', 'е': 'ye', 'ё': 'yo',
+  'а': 'a', 'б': 'b', 'в': 'v', 'г': 'g', 'д': 'd', 'е': 'e', 'ё': 'yo',
   'ж': 'zh', 'з': 'z', 'и': 'i', 'й': 'y', 'к': 'k', 'л': 'l', 'м': 'm',
   'н': 'n', 'о': 'o', 'п': 'p', 'р': 'r', 'с': 's', 'т': 't', 'у': 'u',
   'ф': 'f', 'х': 'kh', 'ц': 'ts', 'ч': 'ch', 'ш': 'sh', 'щ': 'shch',
-  'ъ': '', 'ы': 'y', 'ь': "'", 'э': 'e', 'ю': 'yu', 'я': 'ya',
+  'ъ': '', 'ы': 'y', 'ь': '', 'э': 'e', 'ю': 'yu', 'я': 'ya',
   'ӣ': 'i', 'ӯ': 'u', 'қ': 'q', 'ғ': 'gh', 'ҳ': 'h', 'ҷ': 'j',
+  'ў': 'o', 'і': 'i', 'ї': 'yi', 'є': 'ye', 'ґ': 'g',
 };
 
 const TAJIK_TO_RU: Record<string, string> = {
@@ -123,21 +124,27 @@ export function isPersianOrIranianSong(
 type LatinStyle = 'english' | 'french' | 'portuguese' | 'spanish' | 'turkish';
 
 function detectLatinStyle(sample: string, sourceLang?: string): LatinStyle {
-  if (sourceLang === 'fr' || /[çœæéèêëàâîïôûù]/i.test(sample) && !/[ãõñ]/i.test(sample)) {
-    if (sourceLang === 'pt' || /[ãõ]/i.test(sample)) return 'portuguese';
-    if (sourceLang === 'es' || /[ñ¿¡]/i.test(sample)) return 'spanish';
-    if (sourceLang === 'tr' || /[şğışüö]/i.test(sample)) return 'turkish';
-    if (sourceLang === 'fr' || /[çœêàâûù]/i.test(sample) || /\b(je|tu|nous|vous|avec|pour|dans|mon|amour|cœur|nuit|tout)\b/i.test(sample)) {
-      return 'french';
-    }
+  if (sourceLang === 'pt' || /[ãõ]/i.test(sample)) return 'portuguese';
+  if (sourceLang === 'es' || /[ñ¿¡]/i.test(sample)) return 'spanish';
+  if (sourceLang === 'tr' || /[şğış]/i.test(sample)) return 'turkish';
+  if (
+    sourceLang === 'fr' ||
+    /[çœêàâûù]/i.test(sample) ||
+    /\b(je|tu|nous|vous|avec|pour|dans|mon|amour|cœur|nuit|tout|j'ai|t'aime|c'est)\b/i.test(sample)
+  ) {
+    return 'french';
   }
-  if (sourceLang === 'pt' || /[ãõçáéíóúâêô]/i.test(sample) && /\b(não|eu|você|meu|amor|coração|saudade|pra|com|que|tudo|vida)\b/i.test(sample)) {
+  if (
+    /\b(não|eu|você|meu|amor|coração|saudade|pra|com|que|tudo|vida|olhos|gente)\b/i.test(sample)
+  ) {
     return 'portuguese';
   }
-  if (sourceLang === 'es' || /[ñ¿¡]/i.test(sample) || /\b(yo|tú|amor|corazón|noche|contigo|quiero|vida|para|siempre)\b/i.test(sample)) {
+  if (
+    /\b(yo|tú|amor|corazón|noche|contigo|quiero|vida|para|siempre|beso)\b/i.test(sample)
+  ) {
     return 'spanish';
   }
-  if (sourceLang === 'tr' || /[şğış]/i.test(sample)) {
+  if (/[üö]/i.test(sample) && /\b(sen|ben|aşk|göz|gece|sev|çok|bir)\b/i.test(sample)) {
     return 'turkish';
   }
   return 'english';
@@ -260,28 +267,110 @@ function transliterateLatinStyledWordToCyrillic(
   return out;
 }
 
+function transliterateLatinStyledWordToEnglishPhonetic(
+  word: string,
+  style: LatinStyle
+): string {
+  if (style === 'english') return word;
+
+  let out = '';
+  let i = 0;
+
+  while (i < word.length) {
+    const rem = word.slice(i);
+    if (style === 'french') {
+      if (rem.startsWith('eau') || rem.startsWith('au')) {
+        out += 'o';
+        i += rem.startsWith('eau') ? 3 : 2;
+        continue;
+      }
+      if (rem.startsWith('ou')) { out += 'oo'; i += 2; continue; }
+      if (rem.startsWith('oi')) { out += 'wa'; i += 2; continue; }
+      if (rem.startsWith('ch')) { out += 'sh'; i += 2; continue; }
+      if (rem.startsWith('gn')) { out += 'ny'; i += 2; continue; }
+      if (rem.startsWith('qu')) { out += 'k'; i += 2; continue; }
+      if (rem.startsWith('ai') || rem.startsWith('ei')) { out += 'e'; i += 2; continue; }
+      if (rem.startsWith('œu') || rem.startsWith('eu')) { out += 'uh'; i += 2; continue; }
+    } else if (style === 'portuguese') {
+      if (rem.startsWith('ões')) { out += 'oynsh'; i += 3; continue; }
+      if (rem.startsWith('ão')) { out += 'own'; i += 2; continue; }
+      if (rem.startsWith('lh')) { out += 'ly'; i += 2; continue; }
+      if (rem.startsWith('nh')) { out += 'ny'; i += 2; continue; }
+      if (rem.startsWith('ch')) { out += 'sh'; i += 2; continue; }
+      if (rem.startsWith('qu')) { out += 'k'; i += 2; continue; }
+      if (rem.startsWith('ou')) { out += 'oh'; i += 2; continue; }
+    } else if (style === 'spanish') {
+      if (rem.startsWith('ll')) { out += 'y'; i += 2; continue; }
+      if (rem.startsWith('ch')) { out += 'ch'; i += 2; continue; }
+      if (rem.startsWith('qu')) { out += 'k'; i += 2; continue; }
+      if (rem.startsWith('gu') && 'ei'.includes(word[i + 2] ?? '')) { out += 'g'; i += 2; continue; }
+    }
+
+    const ch = word[i];
+    const next = word[i + 1] ?? '';
+    const map: Record<string, string> = {
+      a: 'a', á: 'ah', à: 'ah', â: 'ah', ã: 'an', ä: 'eh',
+      b: 'b',
+      c: style === 'turkish' ? 'j' : 'eiyéèêí'.includes(next) ? 's' : 'k',
+      ç: style === 'turkish' ? 'ch' : 's',
+      d: style === 'portuguese' && 'eiéí'.includes(next) ? 'j' : 'd',
+      e: style === 'french' && i === word.length - 1 && word.length > 2 ? '' : 'e',
+      é: 'ay', è: 'eh', ê: 'eh', ë: 'e',
+      f: 'f',
+      g: 'eiyéèêí'.includes(next) ? 'zh' : 'g',
+      ğ: '',
+      h: style === 'turkish' ? 'h' : '',
+      i: 'ee', í: 'ee', î: 'ee', ï: 'ee', ı: 'uh',
+      j: style === 'spanish' ? 'h' : 'zh',
+      k: 'k', l: 'l', m: 'm', n: 'n', ñ: 'ny',
+      o: 'o', ó: 'oh', ô: 'oh', õ: 'on', ö: 'oe',
+      p: 'p', q: 'k', r: 'r',
+      s: style === 'french' && i === word.length - 1 && word.length > 2 ? '' : 's',
+      ş: 'sh',
+      t:
+        style === 'french' && i === word.length - 1 && word.length > 2
+          ? ''
+          : style === 'portuguese' && 'eiéí'.includes(next)
+          ? 'ch'
+          : 't',
+      u: style === 'french' ? 'oo' : 'oo', ú: 'oo', û: 'oo', ü: 'yu',
+      v: 'v', w: 'v', x: style === 'portuguese' ? 'sh' : 'ks',
+      y: 'y', z: 'z', "'": ' ',
+    };
+    out += map[ch] ?? ch;
+    i++;
+  }
+  return out.replace(/\s+/g, ' ').trim();
+}
+
 function transliterateArabicScript(
   input: string,
   mode: 'TJ' | 'RU' | 'EN'
 ): string {
+  const cleaned = input.replace(/[\u064B-\u065F\u0670\u200C\u200D]/g, '');
   const table =
     mode === 'TJ' ? PERSIAN_MAP_TJ : mode === 'RU' ? PERSIAN_MAP_RU : PERSIAN_MAP_EN;
-  return Array.from(input)
+  const converted = Array.from(cleaned)
     .map((ch, idx, arr) => {
       if (ch === 'و') {
         const prev = arr[idx - 1] ?? ' ';
         const next = arr[idx + 1] ?? ' ';
         if (prev === ' ' || /[،.!?;:\n]/.test(prev)) return mode === 'EN' ? 'v' : 'в';
         if (/[اآوی]/.test(next)) return mode === 'EN' ? 'v' : 'в';
-        return mode === 'EN' ? 'o' : mode === 'RU' ? 'у' : 'ӯ';
+        return mode === 'EN' ? 'oo' : mode === 'RU' ? 'у' : 'ӯ';
       }
       if (ch === 'ه' && (idx + 1 >= arr.length || /[\s،.!?]/.test(arr[idx + 1]))) {
-        return mode === 'EN' ? 'e' : 'а';
+        return mode === 'EN' ? 'eh' : 'а';
       }
       if (ch === 'ا' && idx === 0) return mode === 'EN' ? 'a' : 'а';
       return table[ch] ?? ch;
     })
     .join('');
+
+  if (mode === 'EN') {
+    return converted.replace(/[\u0600-\u06FF\u0400-\u04FF]/g, '').replace(/\s+/g, ' ').trim();
+  }
+  return converted;
 }
 
 export function toTajikCyrillic(input: string, sourceLang?: string): string {
@@ -324,14 +413,16 @@ export function toRussianCyrillic(input: string, sourceLang?: string): string {
   }
 
   const style = detectLatinStyle(trimmed, sourceLang);
-  return trimmed.replace(/[A-Za-zÀ-ÖØ-öø-ÿğşıİĞŞ']+/g, (word) => {
-    const lower = word.toLowerCase();
-    const mapped = transliterateLatinStyledWordToCyrillic(lower, style, true);
-    if (word[0] && word[0] === word[0].toUpperCase() && mapped.length > 0) {
-      return mapped[0].toUpperCase() + mapped.slice(1);
-    }
-    return mapped;
-  });
+  return trimmed
+    .replace(/[A-Za-zÀ-ÖØ-öø-ÿğşıİĞŞ']+/g, (word) => {
+      const lower = word.toLowerCase();
+      const mapped = transliterateLatinStyledWordToCyrillic(lower, style, true);
+      if (word[0] && word[0] === word[0].toUpperCase() && mapped.length > 0) {
+        return mapped[0].toUpperCase() + mapped.slice(1);
+      }
+      return mapped;
+    })
+    .replace(/[ӣӢӯӮқҚғҒҳҲҷҶ]/g, (c) => TAJIK_TO_RU[c] ?? '');
 }
 
 export function toEnglishReading(input: string, sourceLang?: string): string {
@@ -343,32 +434,42 @@ export function toEnglishReading(input: string, sourceLang?: string): string {
   }
 
   if (/[\u0400-\u04FF]/.test(trimmed)) {
-    return Array.from(trimmed)
-      .map((ch) => {
+    const chars = Array.from(trimmed);
+    const out = chars
+      .map((ch, idx) => {
         const lower = ch.toLowerCase();
+        if (lower === 'е') {
+          const prev = chars[idx - 1] ?? '';
+          const atStartOrVowel =
+            !prev || /[\s.,!?;:\-"'()аеёиоуыэюяӣӯ]/i.test(prev);
+          const rep = atStartOrVowel ? 'ye' : 'e';
+          return ch !== lower ? rep[0].toUpperCase() + rep.slice(1) : rep;
+        }
         const mapped = RUSSIAN_TO_EN[lower];
-        if (mapped === undefined) return ch;
+        if (mapped === undefined) {
+          return /[\u0400-\u04FF]/.test(ch) ? '' : ch;
+        }
         if (ch !== lower && mapped.length > 0) {
           return mapped[0].toUpperCase() + mapped.slice(1);
         }
         return mapped;
       })
       .join('');
+    return out.replace(/[\u0400-\u04FF]/g, '').replace(/\s+/g, ' ').trim();
   }
 
-  // For French/Portuguese/Spanish/Turkish accented lines when EN target is chosen, simplify accented letters for readable pronunciation
-  if (/[À-ÖØ-öø-ÿğşıİĞŞ]/.test(trimmed) || (sourceLang && sourceLang !== 'en')) {
-    return trimmed
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .replace(/ş/g, 'sh')
-      .replace(/Ş/g, 'Sh')
-      .replace(/ç/g, 's')
-      .replace(/Ç/g, 'S')
-      .replace(/ğ/g, '')
-      .replace(/ı/g, 'i')
-      .replace(/ñ/g, 'ny')
-      .replace(/Ñ/g, 'Ny');
+  const style = detectLatinStyle(trimmed, sourceLang);
+  if (style !== 'english' || (sourceLang && sourceLang !== 'en')) {
+    const effectiveStyle = style === 'english' ? 'french' : style;
+    const phonetic = trimmed.replace(/[A-Za-zÀ-ÖØ-öø-ÿğşıİĞŞœŒ']+/g, (word) => {
+      const lower = word.toLowerCase();
+      const mapped = transliterateLatinStyledWordToEnglishPhonetic(lower, effectiveStyle);
+      if (word[0] && word[0] === word[0].toUpperCase() && mapped.length > 0) {
+        return mapped[0].toUpperCase() + mapped.slice(1);
+      }
+      return mapped;
+    });
+    return phonetic.replace(/\s+/g, ' ').trim();
   }
 
   return '';
@@ -398,7 +499,7 @@ export function transliterateForTarget(
     return toRussianCyrillic(trimmed, detectedSourceLang);
   }
 
-  // targetLang === 'EN'
+  // targetLang === 'EN': ALWAYS Latin/English phonetic reading — NEVER Tajik/Russian Cyrillic or Arabic script
   const cleanRomanized = romanizedFromApi?.trim() ?? '';
   if (
     cleanRomanized &&
@@ -409,5 +510,7 @@ export function transliterateForTarget(
     return cleanRomanized;
   }
 
-  return toEnglishReading(trimmed, detectedSourceLang);
+  return toEnglishReading(trimmed, detectedSourceLang)
+    .replace(/[\u0400-\u04FF\u0600-\u06FF]/g, '')
+    .trim();
 }

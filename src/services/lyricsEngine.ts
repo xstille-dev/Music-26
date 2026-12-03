@@ -34,17 +34,82 @@ const rawLyricsMemoryCache = new Map<
 >();
 
 function buildLocalizedCacheKey(songId: string, targetLang: AppLanguage): string {
-  return `v2::${songId}::${targetLang}`;
+  return `v3::${songId}::${targetLang}`;
 }
 
 function buildRawCacheKey(songId: string): string {
-  return `raw::v2::${songId}`;
+  return `raw::v3::${songId}`;
 }
 
 interface TranslationBatchResult {
   translations: string[];
   romanizations: string[];
   detectedSourceLang: string;
+}
+
+function extractTranslationAndRoman(data: unknown[]): {
+  translated: string;
+  sourceRoman: string;
+  detectedLang: string;
+} {
+  const detectedLang = typeof data?.[2] === 'string' ? data[2] : '';
+  const segments = Array.isArray(data?.[0]) ? (data[0] as unknown[][]) : [];
+  let translated = '';
+  let sourceRoman = '';
+
+  for (const seg of segments) {
+    if (!Array.isArray(seg)) continue;
+    if (typeof seg[0] === 'string') {
+      translated += seg[0];
+    } else if (seg[0] === null && typeof seg[3] === 'string') {
+      // seg[3] is strictly the SOURCE romanization (seg[2] is target romanization — never use seg[2])
+      sourceRoman += seg[3];
+    }
+  }
+
+  return {
+    translated: translated.trim(),
+    sourceRoman: sourceRoman.trim(),
+    detectedLang,
+  };
+}
+
+async function translateSingleLine(
+  text: string,
+  sl: string,
+  tl: string
+): Promise<{ translated: string; sourceRoman: string; detectedLang: string }> {
+  const clean = text.trim();
+  if (!clean) return { translated: '', sourceRoman: '', detectedLang: '' };
+  try {
+    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${sl}&tl=${tl}&dt=t&dt=rm&q=${encodeURIComponent(
+      clean
+    )}`;
+    const res = await fetch(url);
+    if (!res.ok) return { translated: '', sourceRoman: '', detectedLang: '' };
+    const data = (await res.json()) as unknown[];
+    return extractTranslationAndRoman(data);
+  } catch {
+    return { translated: '', sourceRoman: '', detectedLang: '' };
+  }
+}
+
+function needsNonLatinEnglishRetry(
+  original: string,
+  translated: string,
+  targetLang: AppLanguage
+): boolean {
+  if (!translated) return true;
+  if (targetLang === 'EN') {
+    const origNonLatin = /[\u0400-\u06FF\u0590-\u05FF\u4E00-\u9FFF\u3040-\u30FF\uAC00-\uD7AF]/.test(
+      original
+    );
+    const transStillNonLatin = /[\u0400-\u06FF\u0590-\u05FF\u4E00-\u9FFF\u3040-\u30FF\uAC00-\uD7AF]/.test(
+      translated
+    );
+    if (origNonLatin && transStillNonLatin) return true;
+  }
+  return false;
 }
 
 async function translateLinesForTarget(
@@ -58,14 +123,19 @@ async function translateLinesForTarget(
 
   const tl = TARGET_LANG_CODE[targetLang];
   const sl = forcePersianSource ? 'fa' : 'auto';
-  const chunkSize = 12;
+  const chunkSize = 5;
   const translations: string[] = new Array(lines.length).fill('');
   const romanizations: string[] = new Array(lines.length).fill('');
   let detectedSourceLang = forcePersianSource ? 'fa' : '';
 
   for (let start = 0; start < lines.length; start += chunkSize) {
     const slice = lines.slice(start, start + chunkSize);
-    const joined = slice.map((l) => l.original.replace(/\n+/g, ' ').trim()).join('\n');
+    const joined = slice
+      .map((l) => l.original.replace(/\n+/g, ' ').trim())
+      .join('\n\n');
+
+    let batchAligned = false;
+    let romanAligned = false;
 
     try {
       const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${sl}&tl=${tl}&dt=t&dt=rm&q=${encodeURIComponent(
@@ -74,67 +144,84 @@ async function translateLinesForTarget(
       const res = await fetch(url);
       if (res.ok) {
         const data = (await res.json()) as unknown[];
-        if (!detectedSourceLang && typeof data?.[2] === 'string') {
-          detectedSourceLang = data[2];
+        const { translated, sourceRoman, detectedLang } =
+          extractTranslationAndRoman(data);
+        if (!detectedSourceLang && detectedLang) {
+          detectedSourceLang = detectedLang;
         }
 
-        const segments = Array.isArray(data?.[0]) ? (data[0] as unknown[][]) : [];
-        let fullTranslated = '';
-        let fullRomanized = '';
+        const splitTrans = translated
+          .split(/\n{2,}/)
+          .map((s) => s.replace(/\n+/g, ' ').trim())
+          .filter(Boolean);
 
-        for (const seg of segments) {
-          if (!Array.isArray(seg)) continue;
-          if (typeof seg[0] === 'string') {
-            fullTranslated += seg[0];
-          } else if (seg[0] === null && typeof seg[3] === 'string') {
-            fullRomanized += seg[3];
-          } else if (seg[0] === null && typeof seg[2] === 'string') {
-            fullRomanized += seg[2];
-          }
+        const splitRoman = sourceRoman
+          ? sourceRoman
+              .split(/\n{2,}/)
+              .map((s) => s.replace(/\n+/g, ' ').trim())
+          : [];
+
+        if (splitTrans.length === slice.length) {
+          batchAligned = true;
+          romanAligned = splitRoman.length === slice.length;
+          slice.forEach((line, idx) => {
+            const tr = splitTrans[idx] ?? '';
+            translations[start + idx] = needsNonLatinEnglishRetry(
+              line.original,
+              tr,
+              targetLang
+            )
+              ? ''
+              : tr;
+            if (romanAligned) {
+              romanizations[start + idx] = (splitRoman[idx] ?? '').trim();
+            }
+          });
         }
-
-        const splitTrans = fullTranslated.split('\n');
-        const splitRoman = fullRomanized ? fullRomanized.split('\n') : [];
-
-        slice.forEach((line, idx) => {
-          const tr = (splitTrans[idx] ?? '').trim();
-          translations[start + idx] =
-            tr || (targetLang === 'EN' && detectedSourceLang === 'en' ? line.original : '');
-          romanizations[start + idx] = (splitRoman[idx] ?? '').trim();
-        });
       }
     } catch {
-      // Fall through cleanly
+      // Fall back to concurrent single-line translation below
     }
 
-    // Retry individually for any line missed by multiline splitting when EN is mandatory
-    for (let idx = 0; idx < slice.length; idx++) {
-      const globalIdx = start + idx;
-      if (!translations[globalIdx]) {
-        const orig = slice[idx].original.trim();
-        if (!orig) continue;
-        try {
-          const singleUrl = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${sl}&tl=${tl}&dt=t&q=${encodeURIComponent(
-            orig
-          )}`;
-          const sRes = await fetch(singleUrl);
-          if (sRes.ok) {
-            const sData = (await sRes.json()) as unknown[];
-            if (!detectedSourceLang && typeof sData?.[2] === 'string') {
-              detectedSourceLang = sData[2];
+    // Per-line fallback with dt=t&dt=rm whenever a batch failed, shifted lines, or missed romanization for EN
+    const indicesNeedingSingle = slice
+      .map((line, idx) => {
+        const globalIdx = start + idx;
+        const needsTrans = !translations[globalIdx];
+        const needsEnRoman =
+          targetLang === 'EN' &&
+          !romanizations[globalIdx] &&
+          /[\u0400-\u06FF\u0590-\u05FF\u4E00-\u9FFF\u3040-\u30FF\uAC00-\uD7AF]/.test(
+            line.original
+          );
+        return !batchAligned || needsTrans || needsEnRoman ? idx : -1;
+      })
+      .filter((idx) => idx >= 0);
+
+    if (indicesNeedingSingle.length > 0) {
+      const concurrency = 4;
+      for (let i = 0; i < indicesNeedingSingle.length; i += concurrency) {
+        const group = indicesNeedingSingle.slice(i, i + concurrency);
+        await Promise.all(
+          group.map(async (idx) => {
+            const globalIdx = start + idx;
+            const orig = slice[idx].original.trim();
+            if (!orig) return;
+            const res = await translateSingleLine(orig, sl, tl);
+            if (!detectedSourceLang && res.detectedLang) {
+              detectedSourceLang = res.detectedLang;
             }
-            const sSegs = Array.isArray(sData?.[0]) ? (sData[0] as unknown[][]) : [];
-            const txt = sSegs
-              .map((seg) => (Array.isArray(seg) && typeof seg[0] === 'string' ? seg[0] : ''))
-              .join('')
-              .trim();
-            if (txt) {
-              translations[globalIdx] = txt;
+            if (
+              res.translated &&
+              !needsNonLatinEnglishRetry(orig, res.translated, targetLang)
+            ) {
+              translations[globalIdx] = res.translated;
             }
-          }
-        } catch {
-          // Non-fatal
-        }
+            if (res.sourceRoman) {
+              romanizations[globalIdx] = res.sourceRoman;
+            }
+          })
+        );
       }
     }
   }
@@ -310,8 +397,27 @@ export async function resolveAutomaticLyrics(
     return { lines: [], fromCache: false, source: 'none' };
   }
 
-  // 3. Parse lines
-  const parsed = parseLrcText(rawLyrics);
+  // 3. Parse lines and strip leading artist-title credit banners if present
+  const rawParsed = parseLrcText(rawLyrics);
+  const normArtist = song.artist.trim().toLowerCase();
+  const normTitle = song.title.trim().toLowerCase();
+  const parsed = rawParsed.filter((line, idx) => {
+    if (idx > 2) return true;
+    const low = line.original.trim().toLowerCase();
+    if (
+      normArtist &&
+      normArtist !== 'unknown artist' &&
+      normArtist !== 'local audio' &&
+      (low === `${normArtist} - ${normTitle}` ||
+        low === `${normTitle} - ${normArtist}` ||
+        low === `${normArtist} – ${normTitle}` ||
+        low === `${normTitle} – ${normArtist}`)
+    ) {
+      return false;
+    }
+    return true;
+  });
+
   if (parsed.length === 0) {
     return { lines: [], fromCache: false, source: 'none' };
   }
@@ -343,9 +449,12 @@ export async function resolveAutomaticLyrics(
 
   // 5. Build final localized LyricLines enforcing all transliteration & translation rules
   const localizedLines: LyricLine[] = parsed.map((line, idx) => {
-    const translation =
-      translations[idx]?.trim() ||
-      (targetLang === 'EN' && detectedSourceLang === 'en' ? line.original : '');
+    const rawTrans = translations[idx]?.trim() ?? '';
+    const isSameAsEnglishOriginal =
+      targetLang === 'EN' &&
+      detectedSourceLang === 'en' &&
+      rawTrans.toLowerCase() === line.original.trim().toLowerCase();
+    const translation = isSameAsEnglishOriginal ? '' : rawTrans;
 
     const pronunciation = transliterateForTarget(
       line.original,

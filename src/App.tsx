@@ -317,6 +317,12 @@ export default function App() {
         setLyricsFromCache(res.fromCache);
         setLyricsSource(res.source);
       })
+      .catch(() => {
+        if (cancelled) return;
+        setLyrics([]);
+        setLyricsFromCache(false);
+        setLyricsSource('none');
+      })
       .finally(() => {
         if (!cancelled) setLyricsLoading(false);
       });

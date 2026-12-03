@@ -1,7 +1,15 @@
-import React, { RefObject, useEffect, useMemo, useRef, useState } from 'react';
-import { motion } from 'motion/react';
+import React, {
+  RefObject,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   ChevronDown,
+  Crosshair,
   Heart,
   Loader2,
   MoreVertical,
@@ -144,11 +152,25 @@ export const NowPlayingView: React.FC<NowPlayingViewProps> = React.memo(
     const [tilt, setTilt] = useState<{ rx: number; ry: number }>({ rx: 0, ry: 0 });
     const [isDraggingSeek, setIsDraggingSeek] = useState(false);
     const [seekPreviewMs, setSeekPreviewMs] = useState(0);
+    const [userScrolling, setUserScrolling] = useState(false);
+    const [scrolledAwayFromActive, setScrolledAwayFromActive] = useState(false);
 
     const stageRef = useRef<HTMLDivElement | null>(null);
+    const lyricsContainerRef = useRef<HTMLDivElement | null>(null);
     const activeLineRef = useRef<HTMLButtonElement | null>(null);
     const pointerDragging = useRef(false);
     const baseOrientation = useRef<{ beta: number; gamma: number } | null>(null);
+    const userScrollingRef = useRef(false);
+    const isProgrammaticScrollRef = useRef(false);
+    const programmaticTimerRef = useRef<number | null>(null);
+
+    useEffect(() => {
+      return () => {
+        if (programmaticTimerRef.current) {
+          window.clearTimeout(programmaticTimerRef.current);
+        }
+      };
+    }, []);
 
     useEffect(() => {
       if (!tilt8DEnabled) {
@@ -193,14 +215,109 @@ export const NowPlayingView: React.FC<NowPlayingViewProps> = React.memo(
       return found;
     }, [lyrics, positionMs, lyricsFilter]);
 
-    useEffect(() => {
-      if (lyricsFilter !== 'EMPTY' && activeLineRef.current) {
-        activeLineRef.current.scrollIntoView({
-          behavior: 'smooth',
-          block: 'center',
-        });
+    const checkScrolledAway = useCallback(() => {
+      const container = lyricsContainerRef.current;
+      if (!container) return false;
+      const activeEl = activeLineRef.current;
+      if (!activeEl) {
+        return container.scrollTop > 40;
       }
-    }, [activeIndex, lyricsFilter]);
+      const cRect = container.getBoundingClientRect();
+      const aRect = activeEl.getBoundingClientRect();
+      const cCenter = cRect.top + cRect.height / 2;
+      const aCenter = aRect.top + aRect.height / 2;
+      return Math.abs(aCenter - cCenter) > 56;
+    }, []);
+
+    const scrollToActiveLine = useCallback((behavior: ScrollBehavior = 'smooth') => {
+      const container = lyricsContainerRef.current;
+      if (!container) return;
+
+      isProgrammaticScrollRef.current = true;
+      if (programmaticTimerRef.current) {
+        window.clearTimeout(programmaticTimerRef.current);
+      }
+
+      const activeEl = activeLineRef.current;
+      if (activeEl) {
+        const cRect = container.getBoundingClientRect();
+        const aRect = activeEl.getBoundingClientRect();
+        const currentOffset = aRect.top - cRect.top;
+        const targetTop =
+          container.scrollTop +
+          currentOffset -
+          container.clientHeight / 2 +
+          activeEl.offsetHeight / 2;
+        container.scrollTo({
+          top: Math.max(0, targetTop),
+          behavior,
+        });
+      } else {
+        container.scrollTo({ top: 0, behavior });
+      }
+
+      programmaticTimerRef.current = window.setTimeout(() => {
+        isProgrammaticScrollRef.current = false;
+      }, 650);
+    }, []);
+
+    const pauseAutoScroll = useCallback(() => {
+      isProgrammaticScrollRef.current = false;
+      if (programmaticTimerRef.current) {
+        window.clearTimeout(programmaticTimerRef.current);
+        programmaticTimerRef.current = null;
+      }
+      if (!userScrollingRef.current) {
+        userScrollingRef.current = true;
+        setUserScrolling(true);
+      }
+    }, []);
+
+    const handleLyricsScroll = useCallback(() => {
+      if (isProgrammaticScrollRef.current) return;
+      if (!userScrollingRef.current) {
+        userScrollingRef.current = true;
+        setUserScrolling(true);
+      }
+      setScrolledAwayFromActive(checkScrolledAway());
+    }, [checkScrolledAway]);
+
+    const handleResumeSync = useCallback(() => {
+      userScrollingRef.current = false;
+      setUserScrolling(false);
+      setScrolledAwayFromActive(false);
+      scrollToActiveLine('smooth');
+    }, [scrollToActiveLine]);
+
+    // Reset manual scroll pause only when switching tracks
+    useEffect(() => {
+      userScrollingRef.current = false;
+      setUserScrolling(false);
+      setScrolledAwayFromActive(false);
+      if (lyricsContainerRef.current) {
+        lyricsContainerRef.current.scrollTop = 0;
+      }
+    }, [song.id]);
+
+    // Auto-follow active lyric ONLY when user is NOT manually scrolling
+    useEffect(() => {
+      if (lyricsFilter === 'EMPTY' || lyricsLoading) return;
+      if (userScrollingRef.current) {
+        setScrolledAwayFromActive(checkScrolledAway());
+        return;
+      }
+      if (activeLineRef.current) {
+        setScrolledAwayFromActive(false);
+        scrollToActiveLine('smooth');
+      }
+    }, [
+      activeIndex,
+      lyricsFilter,
+      lyricsLoading,
+      lyrics.length,
+      checkScrolledAway,
+      scrollToActiveLine,
+    ]);
 
     const effectiveDuration = Math.max(1, durationMs || song.durationMs || 1);
     const displayedPos = isDraggingSeek ? seekPreviewMs : positionMs;
@@ -317,7 +434,7 @@ export const NowPlayingView: React.FC<NowPlayingViewProps> = React.memo(
           style={{ perspective: '1100px' }}
           onPointerMove={(e) => {
             if (!tilt8DEnabled) return;
-            if (e.pointerType === 'touch' && e.buttons === 0) return;
+            if (e.pointerType === 'touch') return;
             const rect = e.currentTarget.getBoundingClientRect();
             const nx = (e.clientX - rect.left) / rect.width - 0.5;
             const ny = (e.clientY - rect.top) / rect.height - 0.5;
@@ -514,8 +631,13 @@ export const NowPlayingView: React.FC<NowPlayingViewProps> = React.memo(
                 </div>
 
                 <div
-                  className="relative z-10 flex-1 overflow-y-auto no-scrollbar space-y-2.5 px-0.5 py-1"
-                  style={{ transform: 'translateZ(24px)' }}
+                  ref={lyricsContainerRef}
+                  onPointerDown={pauseAutoScroll}
+                  onTouchStart={pauseAutoScroll}
+                  onWheel={pauseAutoScroll}
+                  onScroll={handleLyricsScroll}
+                  className="relative z-10 flex-1 min-h-0 overflow-y-auto touch-pan-y overscroll-contain no-scrollbar space-y-2.5 px-0.5 pt-1 pb-16"
+                  style={{ WebkitOverflowScrolling: 'touch' }}
                 >
                   {lyricsLoading ? (
                     <div className="h-full flex flex-col items-center justify-center text-center px-4 gap-3">
@@ -654,6 +776,39 @@ export const NowPlayingView: React.FC<NowPlayingViewProps> = React.memo(
                     })
                   )}
                 </div>
+
+                <AnimatePresence>
+                  {!lyricsLoading &&
+                    lyrics.length > 0 &&
+                    lyrics.some((l) => l.timestampMs !== null) &&
+                    userScrolling &&
+                    scrolledAwayFromActive && (
+                      <motion.button
+                        initial={{ opacity: 0, y: 10, scale: 0.94 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{ opacity: 0, y: 10, scale: 0.94 }}
+                        transition={{ duration: 0.18 }}
+                        whileTap={{ scale: 0.94 }}
+                        onClick={handleResumeSync}
+                        className="absolute bottom-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[11px] font-semibold backdrop-blur-xl specular-border shadow-lg"
+                        style={
+                          {
+                            backgroundColor: palette.glassElevatedBg,
+                            color: palette.textPrimary,
+                            '--specular-gradient':
+                              palette.activeSpecularBorderGradient,
+                            boxShadow: `0 6px 20px ${palette.accentGlow}`,
+                          } as React.CSSProperties
+                        }
+                      >
+                        <Crosshair
+                          className="w-3.5 h-3.5"
+                          style={{ color: palette.accent }}
+                        />
+                        <span>{strings.lyricsSyncBtn}</span>
+                      </motion.button>
+                    )}
+                </AnimatePresence>
               </>
             )}
           </div>
