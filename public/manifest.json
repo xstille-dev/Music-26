@@ -1,13 +1,13 @@
 {
   "id": "/",
-  "name": "Music 26",
-  "short_name": "Music 26",
-  "description": "Liquid Glass mobile music player with automatic synced lyrics, Tajik Cyrillic reading, and Tajik translation.",
+  "name": "Melox",
+  "short_name": "Melox",
+  "description": "Мелокс (MELOX) — Liquid Glass mobile music player with automatic synced lyrics, Tajik Cyrillic reading, and Tajik translation.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "theme_color": "#090a10",
-  "background_color": "#090a10",
+  "theme_color": "#050507",
+  "background_color": "#050507",
   "icons": [
     {
       "src": "/pwa-192x192.png",

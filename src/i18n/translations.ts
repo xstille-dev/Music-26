@@ -1,6 +1,7 @@
 import { AppLanguage } from '../types/music';
 
 export interface AppStrings {
+  brandName: string;
   searchHint: string;
   tabAll: string;
   tabFavorites: string;
@@ -47,8 +48,8 @@ export interface AppStrings {
   installWebAppBtn: string;
   installWebAppHint: string;
   lyricsTabAll: string;
-  lyricsTabPronTrans: string;
   lyricsTabOriginal: string;
+  lyricsTabEmpty: string;
   layerOriginal: string;
   layerPronunciation: string;
   layerTranslation: string;
@@ -60,6 +61,7 @@ export interface AppStrings {
 
 export const TRANSLATIONS: Record<AppLanguage, AppStrings> = {
   TJ: {
+    brandName: 'Мелокс',
     searchHint: 'Ҷустуҷӯи суруд ва сароянда...',
     tabAll: 'Ҳама',
     tabFavorites: 'Дӯстдошта',
@@ -98,16 +100,16 @@ export const TRANSLATIONS: Record<AppLanguage, AppStrings> = {
     menuTilt8D: 'Ҳаракати 8D (Гироскоп)',
     menuAbout: 'Дар бораи мо',
     aboutCredit: 'Created by Haydarzoda',
-    aboutDescription: 'Плеери мусиқӣ бо интерфейси шишагини iOS 26 Liquid Glass, дарёфти худкори матн, тарзи хондан ва тарҷумаи тоҷикӣ.',
+    aboutDescription: 'Плеери мусиқии Мелокс (MELOX) бо интерфейси шишагини iOS 26 Liquid Glass, дарёфти худкори матн, тарзи хондан ва тарҷумаи тоҷикӣ.',
     aboutModalTitle: 'Дар бораи мо',
     githubRepoLabel: 'Анбори GitHub (GitHub Repository)',
-    githubRepoPlaceholder: 'username/music-26',
+    githubRepoPlaceholder: 'xstille-dev/Music-26',
     downloadApkBtn: 'Зеркашии APK (Download Real APK)',
     installWebAppBtn: 'Насби фаврӣ (Install Web App)',
     installWebAppHint: 'Агар тугма фаъол нашавад, саҳифаро дар браузери Chrome/Safari кушоед ва «Add to Home Screen»-ро пахш кунед.',
     lyricsTabAll: 'Ҳамааш',
-    lyricsTabPronTrans: 'Хондан + Тарҷума',
     lyricsTabOriginal: 'Танҳо матн',
+    lyricsTabEmpty: 'Бе матн',
     layerOriginal: 'Матни аслӣ',
     layerPronunciation: 'Тарзи хондан',
     layerTranslation: 'Тарҷума',
@@ -117,6 +119,7 @@ export const TRANSLATIONS: Record<AppLanguage, AppStrings> = {
     lyricsSourceSynced: 'Матни ҳамоҳангшуда',
   },
   EN: {
+    brandName: 'MELOX',
     searchHint: 'Search songs and artists...',
     tabAll: 'All',
     tabFavorites: 'Favorites',
@@ -126,7 +129,7 @@ export const TRANSLATIONS: Record<AppLanguage, AppStrings> = {
     pickFolderBtn: 'Select Music Folder',
     pickFilesBtn: 'Select Audio Files',
     grantPermissionBtn: 'Allow',
-    permissionSubtitle: 'Grant audio access so Music 26 can scan and play all songs stored on your phone.',
+    permissionSubtitle: 'Grant audio access so Melox can scan and play all songs stored on your phone.',
     scanningDevice: 'Scanning device audio...',
     emptySongs: 'No audio tracks found',
     emptyFavorites: 'No favorite songs yet',
@@ -155,16 +158,16 @@ export const TRANSLATIONS: Record<AppLanguage, AppStrings> = {
     menuTilt8D: '8D Lyrics Tilt',
     menuAbout: 'About',
     aboutCredit: 'Created by Haydarzoda',
-    aboutDescription: 'Liquid Glass music player featuring automatic synced lyrics, Tajik Cyrillic reading, and line-by-line Tajik translation.',
+    aboutDescription: 'MELOX Liquid Glass music player featuring automatic synced lyrics, Tajik Cyrillic reading, and line-by-line Tajik translation.',
     aboutModalTitle: 'About',
     githubRepoLabel: 'GitHub Repository',
-    githubRepoPlaceholder: 'username/music-26',
+    githubRepoPlaceholder: 'xstille-dev/Music-26',
     downloadApkBtn: 'Зеркашии APK (Download Real APK)',
     installWebAppBtn: 'Насби фаврӣ (Install Web App)',
     installWebAppHint: 'Open this app directly in Chrome or Safari and choose Add to Home Screen if prompted.',
     lyricsTabAll: 'All',
-    lyricsTabPronTrans: 'Pronunciation + Translation',
-    lyricsTabOriginal: 'Original Only',
+    lyricsTabOriginal: 'Lyrics Only',
+    lyricsTabEmpty: 'No Lyrics',
     layerOriginal: 'Original',
     layerPronunciation: 'Pronunciation',
     layerTranslation: 'Translation',
@@ -174,6 +177,7 @@ export const TRANSLATIONS: Record<AppLanguage, AppStrings> = {
     lyricsSourceSynced: 'Synced lyrics',
   },
   RU: {
+    brandName: 'Мелокс',
     searchHint: 'Поиск песен и исполнителей...',
     tabAll: 'Все',
     tabFavorites: 'Избранное',
@@ -183,7 +187,7 @@ export const TRANSLATIONS: Record<AppLanguage, AppStrings> = {
     pickFolderBtn: 'Выбрать папку Music',
     pickFilesBtn: 'Выбрать аудиофайлы',
     grantPermissionBtn: 'Разрешить',
-    permissionSubtitle: 'Разрешите доступ к аудио, чтобы Music 26 просканировал и воспроизвел все треки на телефоне.',
+    permissionSubtitle: 'Разрешите доступ к аудио, чтобы Мелокс просканировал и воспроизвел все треки на телефоне.',
     scanningDevice: 'Сканирование музыки на устройстве...',
     emptySongs: 'Аудиофайлы не найдены',
     emptyFavorites: 'Нет избранных треков',
@@ -212,16 +216,16 @@ export const TRANSLATIONS: Record<AppLanguage, AppStrings> = {
     menuTilt8D: '8D наклон текста',
     menuAbout: 'О приложении',
     aboutCredit: 'Created by Haydarzoda',
-    aboutDescription: 'Музыкальный плеер в стиле iOS 26 Liquid Glass с автозагрузкой текстов, таджикской транскрипцией и переводом.',
+    aboutDescription: 'Музыкальный плеер Мелокс (MELOX) в стиле iOS 26 Liquid Glass с автозагрузкой текстов, таджикской транскрипцией и переводом.',
     aboutModalTitle: 'О приложении',
     githubRepoLabel: 'Репозиторий GitHub',
-    githubRepoPlaceholder: 'username/music-26',
+    githubRepoPlaceholder: 'xstille-dev/Music-26',
     downloadApkBtn: 'Зеркашии APK (Download Real APK)',
     installWebAppBtn: 'Насби фаврӣ (Install Web App)',
     installWebAppHint: 'Откройте приложение в Chrome или Safari и нажмите «Добавить на экран Домой».',
     lyricsTabAll: 'Все',
-    lyricsTabPronTrans: 'Чтение + Перевод',
     lyricsTabOriginal: 'Только текст',
+    lyricsTabEmpty: 'Без текста',
     layerOriginal: 'Оригинал',
     layerPronunciation: 'Транскрипция',
     layerTranslation: 'Перевод',

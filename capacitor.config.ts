@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'com.haydarzoda.music26',
-  appName: 'Music 26',
+  appName: 'Melox',
   webDir: 'dist',
   server: {
     androidScheme: 'https',

@@ -1,5 +1,10 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { motion, AnimatePresence } from 'motion/react';
+import { Heart, ListPlus } from 'lucide-react';
+import { formatDurationMs } from '../services/lrcParser';
+import { Song } from '../types/music';
+import { TrackArtworkBadge } from './TrackArtworkBadge';
+import { GlassThemePalette } from './themes';
 
 export const AudioSpectrumBars: React.FC<{
   bands: number[];
@@ -80,79 +85,114 @@ export const MorphPlayPauseIcon: React.FC<{
   );
 };
 
-interface TouchLightCardProps {
-  index: number;
+interface SongListItemProps {
+  song: Song;
   isActive: boolean;
-  accentGlow: string;
-  specularGradient: string;
-  backgroundColor: string;
-  glassClass: string;
-  onClick: () => void;
-  children: React.ReactNode;
+  isPlaying: boolean;
+  isFav: boolean;
+  palette: GlassThemePalette;
+  addToPlaylistLabel: string;
+  onSelect: (song: Song) => void;
+  onAddPlaylist: (song: Song) => void;
+  onToggleFavorite: (songId: string) => void;
 }
 
-export const TouchLightSongCard: React.FC<TouchLightCardProps> = ({
-  index,
-  isActive,
-  accentGlow,
-  specularGradient,
-  backgroundColor,
-  glassClass,
-  onClick,
-  children,
-}) => {
-  const [flare, setFlare] = useState<{ x: number; y: number; visible: boolean }>({
-    x: 50,
-    y: 50,
-    visible: false,
-  });
-
-  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 100;
-    const y = ((e.clientY - rect.top) / Math.max(1, rect.height)) * 100;
-    setFlare({ x, y, visible: true });
-  };
-
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 14, scale: 0.985 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      transition={{
-        type: 'spring',
-        stiffness: 340,
-        damping: 26,
-        delay: Math.min(index, 14) * 0.032,
-      }}
-      whileTap={{ scale: 0.97 }}
-      onPointerDown={handlePointerDown}
-      onPointerUp={() =>
-        window.setTimeout(() => setFlare((f) => ({ ...f, visible: false })), 220)
-      }
-      onPointerCancel={() => setFlare((f) => ({ ...f, visible: false }))}
-      onPointerLeave={() => setFlare((f) => ({ ...f, visible: false }))}
-      onClick={onClick}
-      className={`rounded-[24px] p-3 flex items-center gap-3 cursor-pointer relative overflow-hidden specular-border transition-colors duration-200 ${glassClass}`}
-      style={
-        {
-          backgroundColor,
-          '--specular-gradient': specularGradient,
-          boxShadow: isActive
-            ? `0 12px 32px ${accentGlow}, inset 0 1px 0 rgba(255,255,255,0.38)`
-            : undefined,
-        } as React.CSSProperties
-      }
-    >
-      {/* Radial Touch Light Flare */}
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 transition-opacity duration-300"
+// 60 FPS GPU-composited row: zero per-row backdrop-filter, content-visibility: auto, memoized
+export const SongListItem: React.FC<SongListItemProps> = React.memo(
+  ({
+    song,
+    isActive,
+    isPlaying,
+    isFav,
+    palette,
+    addToPlaylistLabel,
+    onSelect,
+    onAddPlaylist,
+    onToggleFavorite,
+  }) => {
+    return (
+      <div
+        onClick={() => onSelect(song)}
+        className="song-row-optimized rounded-[22px] border p-2.5 flex items-center gap-3 cursor-pointer active:scale-[0.98] transition-transform duration-100"
         style={{
-          opacity: flare.visible ? 1 : 0,
-          background: `radial-gradient(circle 130px at ${flare.x}% ${flare.y}%, rgba(255,255,255,0.28), transparent 72%)`,
+          backgroundColor: isActive ? palette.rowActiveBg : palette.rowBg,
+          borderColor: isActive ? `${palette.accent}90` : palette.rowBorder,
+          boxShadow: isActive ? `0 6px 20px ${palette.accentGlow}` : undefined,
         }}
-      />
-      {children}
-    </motion.div>
-  );
-};
+      >
+        <TrackArtworkBadge
+          albumArtUrl={song.albumArtUrl}
+          isActive={isActive}
+          accent={palette.accent}
+        />
+
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2">
+            {isActive && (
+              <div
+                className="flex items-end gap-[2px] h-3.5 shrink-0"
+                aria-hidden="true"
+              >
+                <span
+                  className={`w-[2.5px] h-full rounded-full ${isPlaying ? 'eq-1' : 'scale-y-50'}`}
+                  style={{ backgroundColor: palette.accent }}
+                />
+                <span
+                  className={`w-[2.5px] h-full rounded-full ${isPlaying ? 'eq-2' : 'scale-y-90'}`}
+                  style={{ backgroundColor: palette.accent }}
+                />
+                <span
+                  className={`w-[2.5px] h-full rounded-full ${isPlaying ? 'eq-3' : 'scale-y-60'}`}
+                  style={{ backgroundColor: palette.accent }}
+                />
+              </div>
+            )}
+            <p
+              className="text-sm font-semibold truncate"
+              style={{
+                color: isActive ? palette.accent : palette.textPrimary,
+              }}
+            >
+              {song.title}
+            </p>
+          </div>
+          <p
+            className="text-xs truncate tabular-nums mt-0.5"
+            style={{ color: palette.textSecondary }}
+          >
+            {song.artist} · {formatDurationMs(song.durationMs)}
+          </p>
+        </div>
+
+        <button
+          onClick={(e) => {
+            e.stopPropagation();
+            onAddPlaylist(song);
+          }}
+          className="p-2 min-w-[40px] min-h-[40px] flex items-center justify-center"
+          style={{ color: palette.textSecondary }}
+          aria-label={addToPlaylistLabel}
+        >
+          <ListPlus className="w-4 h-4" />
+        </button>
+
+        <button
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleFavorite(song.id);
+          }}
+          className="p-2 min-w-[40px] min-h-[40px] flex items-center justify-center"
+          aria-label="Favorite"
+        >
+          <Heart
+            className="w-4 h-4"
+            fill={isFav ? palette.accent : 'none'}
+            style={{
+              color: isFav ? palette.accent : palette.textSecondary,
+            }}
+          />
+        </button>
+      </div>
+    );
+  }
+);

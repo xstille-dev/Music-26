@@ -10,7 +10,7 @@ export type LibraryTab = 'ALL' | 'FAVORITES' | 'PLAYLISTS';
 
 export type SortOrder = 'TITLE' | 'ARTIST' | 'RECENT';
 
-export type LyricsFilterMode = 'ALL' | 'PRON_TRANS' | 'ORIGINAL';
+export type LyricsFilterMode = 'ALL' | 'ORIGINAL' | 'EMPTY';
 
 export type RepeatMode = 'OFF' | 'ALL' | 'ONE';
 

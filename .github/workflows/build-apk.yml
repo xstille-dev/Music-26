@@ -43,10 +43,99 @@ jobs:
             WEB_DIR="build"
           fi
           npx esbuild capacitor.config.ts --bundle --platform=node --outfile=capacitor.config.cjs
-          WEB_DIR="$WEB_DIR" node -e "const fs=require('fs'); const cfg=require('./capacitor.config.cjs').default; cfg.appId='com.haydarzoda.music26'; cfg.appName='Music 26'; cfg.webDir=process.env.WEB_DIR; fs.writeFileSync('capacitor.config.json', JSON.stringify(cfg, null, 2));"
+          WEB_DIR="$WEB_DIR" node -e "const fs=require('fs'); const cfg=require('./capacitor.config.cjs').default; cfg.appId='com.haydarzoda.music26'; cfg.appName='Melox'; cfg.webDir=process.env.WEB_DIR; fs.writeFileSync('capacitor.config.json', JSON.stringify(cfg, null, 2));"
           rm -f capacitor.config.ts capacitor.config.cjs
           rm -rf android
           npx cap add android
+
+      - name: Generate Melox gold launcher icons across mipmap-* folders
+        run: |
+          python3 -c "import PIL" 2>/dev/null || pip3 install --quiet pillow
+          python3 - << 'EOF'
+          import os
+          from PIL import Image, ImageDraw
+
+          src_candidates = [
+              'public/assets/aistudio/photo_2026-12-04_01-06-18_cf8ce1ec.jpg',
+              'public/melox-emblem.png',
+          ]
+          src_path = next((p for p in src_candidates if os.path.exists(p)), None)
+          if not src_path:
+              raise FileNotFoundError('Melox logo source image not found')
+
+          raw = Image.open(src_path).convert('RGBA')
+          w, h = raw.size
+          # If using full logo banner with text below, crop upper emblem region cleanly
+          if 'photo_2026-12-04' in src_path:
+              raw = raw.crop((0, int(h * 0.14), w, int(h * 0.56)))
+
+          # Trim near-black edges to center the gold play-note emblem
+          gray = raw.convert('L')
+          mask = gray.point(lambda p: 255 if p > 20 else 0)
+          bbox = mask.getbbox()
+          emblem = raw.crop(bbox) if bbox else raw
+
+          def make_square_icon(size, margin_ratio):
+              bg = Image.new('RGBA', (size, size), (5, 5, 7, 255))
+              inner = int(size * (1.0 - margin_ratio * 2))
+              ew, eh = emblem.size
+              scale = min(inner / ew, inner / eh)
+              nw, nh = max(1, int(ew * scale)), max(1, int(eh * scale))
+              resized = emblem.resize((nw, nh), Image.Resampling.LANCZOS)
+              bg.paste(resized, ((size - nw) // 2, (size - nh) // 2), resized)
+              return bg
+
+          def make_round_icon(size):
+              sq = make_square_icon(size, 0.13)
+              circle_mask = Image.new('L', (size, size), 0)
+              draw = ImageDraw.Draw(circle_mask)
+              draw.ellipse((0, 0, size - 1, size - 1), fill=255)
+              out = Image.new('RGBA', (size, size), (0, 0, 0, 0))
+              out.paste(sq, (0, 0), circle_mask)
+              return out
+
+          res_dir = 'android/app/src/main/res'
+          # Remove Capacitor default XML icon layers that conflict with PNG foreground
+          for stale in [
+              os.path.join(res_dir, 'drawable', 'ic_launcher_background.xml'),
+              os.path.join(res_dir, 'drawable', 'ic_launcher_foreground.xml'),
+              os.path.join(res_dir, 'drawable-v24', 'ic_launcher_foreground.xml'),
+          ]:
+              if os.path.exists(stale):
+                  os.remove(stale)
+
+          densities = {
+              'mipmap-mdpi': 48,
+              'mipmap-hdpi': 72,
+              'mipmap-xhdpi': 96,
+              'mipmap-xxhdpi': 144,
+              'mipmap-xxxhdpi': 192,
+          }
+          for folder, px in densities.items():
+              out_dir = os.path.join(res_dir, folder)
+              os.makedirs(out_dir, exist_ok=True)
+              make_square_icon(px, 0.13).save(os.path.join(out_dir, 'ic_launcher.png'))
+              make_round_icon(px).save(os.path.join(out_dir, 'ic_launcher_round.png'))
+              fg_px = int(px * 2.25)  # 108, 162, 216, 324, 432
+              make_square_icon(fg_px, 0.22).save(os.path.join(out_dir, 'ic_launcher_foreground.png'))
+
+          os.makedirs(os.path.join(res_dir, 'values'), exist_ok=True)
+          with open(os.path.join(res_dir, 'values', 'ic_launcher_background.xml'), 'w') as f:
+              f.write('<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#050507</color>\n</resources>\n')
+
+          anydpi = os.path.join(res_dir, 'mipmap-anydpi-v26')
+          os.makedirs(anydpi, exist_ok=True)
+          adaptive_xml = (
+              '<?xml version="1.0" encoding="utf-8"?>\n'
+              '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
+              '    <background android:drawable="@color/ic_launcher_background" />\n'
+              '    <foreground android:drawable="@mipmap/ic_launcher_foreground" />\n'
+              '</adaptive-icon>\n'
+          )
+          for xml_name in ['ic_launcher.xml', 'ic_launcher_round.xml']:
+              with open(os.path.join(anydpi, xml_name), 'w') as f:
+                  f.write(adaptive_xml)
+          EOF
 
       - name: Copy native MediaStore plugin and patch AndroidManifest & strings.xml
         run: |
@@ -66,5 +155,5 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest-apk
-          name: Music 26 Latest APK
+          name: Melox Latest APK
           files: Music_26.apk

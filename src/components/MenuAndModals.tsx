@@ -14,7 +14,7 @@ import {
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { AppStrings } from '../i18n/translations';
 import { GlassThemeMode, Playlist, Song, SortOrder } from '../types/music';
-import { GlassThemePalette, Music26Icon } from './themes';
+import { GlassThemePalette, MeloxLogo } from './themes';
 
 interface MenuSheetProps {
   isOpen: boolean;
@@ -154,7 +154,7 @@ export const GlassMenuSheet: React.FC<MenuSheetProps> = ({
                           : palette.isLight
                           ? 'rgba(15,23,42,0.06)'
                           : 'rgba(255,255,255,0.08)',
-                      color: sortOrder === key ? '#FFFFFF' : palette.textPrimary,
+                      color: sortOrder === key ? palette.accentText : palette.textPrimary,
                       boxShadow: sortOrder === key ? `0 4px 12px ${palette.accentGlow}` : 'none',
                     }}
                   >
@@ -188,7 +188,7 @@ export const GlassMenuSheet: React.FC<MenuSheetProps> = ({
                           : palette.isLight
                           ? 'rgba(15,23,42,0.06)'
                           : 'rgba(255,255,255,0.08)',
-                      color: glassTheme === key ? '#FFFFFF' : palette.textPrimary,
+                      color: glassTheme === key ? palette.accentText : palette.textPrimary,
                       boxShadow: glassTheme === key ? `0 4px 12px ${palette.accentGlow}` : 'none',
                     }}
                   >
@@ -313,9 +313,13 @@ export const AboutModal: React.FC<{
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex justify-center mb-3">
-              <Music26Icon size={56} />
+              <MeloxLogo
+                size={84}
+                showFullArtwork
+                className="rounded-2xl border-[#E8B84B]/55"
+              />
             </div>
-            <h3 className="text-xl font-bold">Music 26</h3>
+            <h3 className="text-xl font-bold tracking-tight">Мелокс · MELOX</h3>
             <p className="text-sm font-semibold mt-1" style={{ color: palette.accent }}>
               {strings.aboutCredit}
             </p>
@@ -347,9 +351,10 @@ export const AboutModal: React.FC<{
                     href={apkDownloadUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="w-full py-2.5 px-4 rounded-2xl text-xs font-semibold text-white flex items-center justify-center gap-2 transition-transform active:scale-95 min-h-[44px]"
+                    className="w-full py-2.5 px-4 rounded-2xl text-xs font-semibold flex items-center justify-center gap-2 transition-transform active:scale-95 min-h-[44px]"
                     style={{
                       backgroundColor: palette.accent,
+                      color: palette.accentText,
                       boxShadow: `0 6px 18px ${palette.accentGlow}`,
                     }}
                   >
@@ -392,7 +397,7 @@ export const AboutModal: React.FC<{
               className="mt-4 w-full px-6 py-2.5 rounded-2xl text-xs font-semibold min-h-[42px]"
               style={{
                 backgroundColor: isNativeAndroid ? palette.accent : 'rgba(255,255,255,0.1)',
-                color: isNativeAndroid ? '#FFFFFF' : palette.textPrimary,
+                color: isNativeAndroid ? palette.accentText : palette.textPrimary,
               }}
             >
               {strings.close}
@@ -487,8 +492,11 @@ export const AddToPlaylistModal: React.FC<{
                   setName('');
                   onClose();
                 }}
-                className="px-4 py-2 rounded-xl text-xs font-semibold text-white min-h-[40px]"
-                style={{ backgroundColor: palette.accent }}
+                className="px-4 py-2 rounded-xl text-xs font-semibold min-h-[40px]"
+                style={{
+                  backgroundColor: palette.accent,
+                  color: palette.accentText,
+                }}
               >
                 {strings.save}
               </button>

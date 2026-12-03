@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   ChevronDown,
@@ -12,18 +12,18 @@ import {
   SkipBack,
   SkipForward,
 } from 'lucide-react';
-import { AudioReactiveMetrics } from '../hooks/useAudioAnalyser';
+import { useAudioAnalyser } from '../hooks/useAudioAnalyser';
+import { usePlaybackProgress } from '../hooks/usePlaybackProgress';
 import { AppStrings } from '../i18n/translations';
 import { formatDurationMs } from '../services/lrcParser';
 import { LyricLine, LyricsFilterMode, RepeatMode, Song } from '../types/music';
 import { AudioSpectrumBars, MorphPlayPauseIcon } from './ReactiveVisuals';
-import { GlassThemePalette, Music26Icon } from './themes';
+import { GlassThemePalette, MeloxLogo } from './themes';
 
 interface NowPlayingViewProps {
   song: Song;
+  audioRef: RefObject<HTMLAudioElement | null>;
   isPlaying: boolean;
-  positionMs: number;
-  durationMs: number;
   shuffle: boolean;
   repeat: RepeatMode;
   isFavorite: boolean;
@@ -33,7 +33,6 @@ interface NowPlayingViewProps {
   lyricsFromCache: boolean;
   lyricsSource: 'synced' | 'embedded' | 'plain' | 'none';
   lyricsFilter: LyricsFilterMode;
-  audioMetrics: AudioReactiveMetrics;
   strings: AppStrings;
   palette: GlassThemePalette;
   onSelectLyricsFilter: (mode: LyricsFilterMode) => void;
@@ -59,675 +58,711 @@ const AMBIENT_PARTICLES = [
   { id: 'p8', left: '54%', top: '76%', size: 3.5, depth: 22, dur: '7.6s', delay: '-1.2s' },
 ];
 
-export const NowPlayingView: React.FC<NowPlayingViewProps> = ({
-  song,
-  isPlaying,
-  positionMs,
-  durationMs,
-  shuffle,
-  repeat,
-  isFavorite,
-  tilt8DEnabled,
-  lyrics,
-  lyricsLoading,
-  lyricsFromCache,
-  lyricsSource,
-  lyricsFilter,
-  audioMetrics,
-  strings,
-  palette,
-  onSelectLyricsFilter,
-  onCollapse,
-  onOpenMenu,
-  onSeek,
-  onTogglePlayPause,
-  onPrev,
-  onNext,
-  onToggleShuffle,
-  onCycleRepeat,
-  onToggleFavorite,
-}) => {
-  const [tilt, setTilt] = useState<{ rx: number; ry: number }>({ rx: 0, ry: 0 });
-  const [isDraggingSeek, setIsDraggingSeek] = useState(false);
-  const [seekPreviewMs, setSeekPreviewMs] = useState(0);
+const VinylCenterArt: React.FC<{ albumArtUrl?: string }> = React.memo(
+  ({ albumArtUrl }) => {
+    const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
+    const [failedUrl, setFailedUrl] = useState<string | null>(null);
 
-  const stageRef = useRef<HTMLDivElement | null>(null);
-  const activeLineRef = useRef<HTMLButtonElement | null>(null);
-  const pointerDragging = useRef(false);
-  const baseOrientation = useRef<{ beta: number; gamma: number } | null>(null);
+    useEffect(() => {
+      setLoadedUrl(null);
+      setFailedUrl(null);
+    }, [albumArtUrl]);
 
-  // Mobile gyroscope tilt listener (DeviceOrientationEvent)
-  useEffect(() => {
-    if (!tilt8DEnabled) {
-      setTilt({ rx: 0, ry: 0 });
-      baseOrientation.current = null;
-      return;
-    }
+    const showImg = Boolean(albumArtUrl && failedUrl !== albumArtUrl);
+    const isLoaded = Boolean(albumArtUrl && loadedUrl === albumArtUrl);
 
-    const handleOrientation = (e: DeviceOrientationEvent) => {
-      if (pointerDragging.current) return;
-      if (e.beta === null || e.gamma === null) return;
+    return (
+      <div className="relative z-10 w-6 h-6 rounded-full overflow-hidden flex items-center justify-center ring-1 ring-white/40">
+        {!isLoaded && <MeloxLogo size={24} className="border-0" />}
+        {showImg && (
+          <img
+            src={albumArtUrl}
+            alt=""
+            aria-hidden="true"
+            referrerPolicy="no-referrer"
+            onLoad={(e) => {
+              if (e.currentTarget.naturalWidth > 0) setLoadedUrl(albumArtUrl!);
+              else setFailedUrl(albumArtUrl!);
+            }}
+            onError={() => setFailedUrl(albumArtUrl!)}
+            className={`absolute inset-0 w-full h-full object-cover ${
+              isLoaded ? 'opacity-100' : 'opacity-0'
+            }`}
+          />
+        )}
+      </div>
+    );
+  }
+);
 
-      if (!baseOrientation.current) {
-        baseOrientation.current = { beta: e.beta, gamma: e.gamma };
+export const NowPlayingView: React.FC<NowPlayingViewProps> = React.memo(
+  ({
+    song,
+    audioRef,
+    isPlaying,
+    shuffle,
+    repeat,
+    isFavorite,
+    tilt8DEnabled,
+    lyrics,
+    lyricsLoading,
+    lyricsFromCache,
+    lyricsSource,
+    lyricsFilter,
+    strings,
+    palette,
+    onSelectLyricsFilter,
+    onCollapse,
+    onOpenMenu,
+    onSeek,
+    onTogglePlayPause,
+    onPrev,
+    onNext,
+    onToggleShuffle,
+    onCycleRepeat,
+    onToggleFavorite,
+  }) => {
+    const { positionMs, durationMs } = usePlaybackProgress(
+      audioRef,
+      song.id,
+      song.durationMs,
+      isPlaying,
+      true
+    );
+    const { metrics: audioMetrics } = useAudioAnalyser(audioRef, isPlaying, true);
+
+    const [tilt, setTilt] = useState<{ rx: number; ry: number }>({ rx: 0, ry: 0 });
+    const [isDraggingSeek, setIsDraggingSeek] = useState(false);
+    const [seekPreviewMs, setSeekPreviewMs] = useState(0);
+
+    const stageRef = useRef<HTMLDivElement | null>(null);
+    const activeLineRef = useRef<HTMLButtonElement | null>(null);
+    const pointerDragging = useRef(false);
+    const baseOrientation = useRef<{ beta: number; gamma: number } | null>(null);
+
+    useEffect(() => {
+      if (!tilt8DEnabled) {
+        setTilt({ rx: 0, ry: 0 });
+        baseOrientation.current = null;
+        return;
       }
 
-      const dBeta = e.beta - baseOrientation.current.beta;
-      const dGamma = e.gamma - baseOrientation.current.gamma;
-      const targetRx = Math.max(-13, Math.min(13, -dBeta * 0.35));
-      const targetRy = Math.max(-13, Math.min(13, dGamma * 0.35));
-      setTilt((prev) => ({
-        rx: prev.rx + (targetRx - prev.rx) * 0.22,
-        ry: prev.ry + (targetRy - prev.ry) * 0.22,
-      }));
-    };
+      const handleOrientation = (e: DeviceOrientationEvent) => {
+        if (pointerDragging.current) return;
+        if (e.beta === null || e.gamma === null) return;
 
-    window.addEventListener('deviceorientation', handleOrientation);
-    return () => {
-      window.removeEventListener('deviceorientation', handleOrientation);
-    };
-  }, [tilt8DEnabled]);
+        if (!baseOrientation.current) {
+          baseOrientation.current = { beta: e.beta, gamma: e.gamma };
+        }
 
-  const activeIndex = useMemo(() => {
-    let found = -1;
-    for (let i = 0; i < lyrics.length; i++) {
-      const ts = lyrics[i].timestampMs;
-      if (ts !== null && ts <= positionMs) {
-        found = i;
+        const dBeta = e.beta - baseOrientation.current.beta;
+        const dGamma = e.gamma - baseOrientation.current.gamma;
+        const targetRx = Math.max(-13, Math.min(13, -dBeta * 0.35));
+        const targetRy = Math.max(-13, Math.min(13, dGamma * 0.35));
+        setTilt((prev) => ({
+          rx: prev.rx + (targetRx - prev.rx) * 0.22,
+          ry: prev.ry + (targetRy - prev.ry) * 0.22,
+        }));
+      };
+
+      window.addEventListener('deviceorientation', handleOrientation);
+      return () => {
+        window.removeEventListener('deviceorientation', handleOrientation);
+      };
+    }, [tilt8DEnabled]);
+
+    const activeIndex = useMemo(() => {
+      if (lyricsFilter === 'EMPTY') return -1;
+      let found = -1;
+      for (let i = 0; i < lyrics.length; i++) {
+        const ts = lyrics[i].timestampMs;
+        if (ts !== null && ts <= positionMs) {
+          found = i;
+        }
       }
-    }
-    return found;
-  }, [lyrics, positionMs]);
+      return found;
+    }, [lyrics, positionMs, lyricsFilter]);
 
-  useEffect(() => {
-    if (activeLineRef.current) {
-      activeLineRef.current.scrollIntoView({
-        behavior: 'smooth',
-        block: 'center',
-      });
-    }
-  }, [activeIndex]);
+    useEffect(() => {
+      if (lyricsFilter !== 'EMPTY' && activeLineRef.current) {
+        activeLineRef.current.scrollIntoView({
+          behavior: 'smooth',
+          block: 'center',
+        });
+      }
+    }, [activeIndex, lyricsFilter]);
 
-  const effectiveDuration = Math.max(1, durationMs || song.durationMs || 1);
-  const displayedPos = isDraggingSeek ? seekPreviewMs : positionMs;
-  const progressPct = Math.min(100, Math.max(0, (displayedPos / effectiveDuration) * 100));
+    const effectiveDuration = Math.max(1, durationMs || song.durationMs || 1);
+    const displayedPos = isDraggingSeek ? seekPreviewMs : positionMs;
+    const progressPct = Math.min(
+      100,
+      Math.max(0, (displayedPos / effectiveDuration) * 100)
+    );
 
-  const glassClass = palette.isLight ? 'liquid-glass-light' : 'liquid-glass';
-  const bassScale = 1 + audioMetrics.bass * 0.38;
-  const midScale = 1 + audioMetrics.mid * 0.22;
+    const glassClass = palette.isLight ? 'liquid-glass-light' : 'liquid-glass';
+    const bassScale = 1 + audioMetrics.bass * 0.38;
+    const midScale = 1 + audioMetrics.mid * 0.22;
 
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 54, scale: 0.96 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, y: 64, scale: 0.96 }}
-      transition={{ type: 'spring', stiffness: 310, damping: 28, mass: 0.85 }}
-      className="h-full w-full flex flex-col px-4 pt-3 pb-5 max-w-xl mx-auto select-none relative z-20"
-    >
-      {/* Top Bar: Collapse + Grooved 48x48px spinning vinyl disc + Title/Artist + Spectrum + Menu */}
-      <header className="flex items-center gap-3 py-1.5 shrink-0">
-        <motion.button
-          whileTap={{ scale: 0.9 }}
-          onClick={onCollapse}
-          className={`w-11 h-11 rounded-full flex items-center justify-center shrink-0 specular-border ${glassClass}`}
-          style={
-            {
-              backgroundColor: palette.glassBg,
-              color: palette.textPrimary,
-              '--specular-gradient': palette.specularBorderGradient,
-            } as React.CSSProperties
-          }
-          aria-label="Back"
-        >
-          <ChevronDown className="w-5 h-5" />
-        </motion.button>
+    return (
+      <motion.div
+        initial={{ opacity: 0, y: 54, scale: 0.96 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={{ opacity: 0, y: 64, scale: 0.96 }}
+        transition={{ type: 'spring', stiffness: 310, damping: 28, mass: 0.85 }}
+        className="h-full w-full flex flex-col px-4 pt-3 pb-5 max-w-xl mx-auto select-none relative z-20"
+      >
+        {/* Top Bar: Collapse + Grooved 48x48px spinning vinyl disc + Title/Artist + Spectrum + Menu */}
+        <header className="flex items-center gap-3 py-1.5 shrink-0">
+          <motion.button
+            whileTap={{ scale: 0.9 }}
+            onClick={onCollapse}
+            className={`w-11 h-11 rounded-full flex items-center justify-center shrink-0 specular-border ${glassClass}`}
+            style={
+              {
+                backgroundColor: palette.glassBg,
+                color: palette.textPrimary,
+                '--specular-gradient': palette.specularBorderGradient,
+              } as React.CSSProperties
+            }
+            aria-label="Back"
+          >
+            <ChevronDown className="w-5 h-5" />
+          </motion.button>
 
-        {/* Compact 48x48px grooved vinyl disc with rotating light reflections */}
+          {/* Compact 48x48px grooved vinyl disc */}
+          <div
+            className="w-12 h-12 rounded-full relative flex items-center justify-center shrink-0 shadow-lg"
+            style={{
+              boxShadow: isPlaying
+                ? `0 0 ${14 + audioMetrics.bass * 18}px ${palette.accentGlow}`
+                : '0 6px 18px rgba(0,0,0,0.45)',
+            }}
+          >
+            <div
+              className="w-full h-full rounded-full flex items-center justify-center relative overflow-hidden animate-vinyl-spin border border-white/25"
+              style={{
+                animationPlayState: isPlaying ? 'running' : 'paused',
+                background:
+                  'repeating-radial-gradient(circle at center, #08090d 0px, #08090d 2px, #1b1e2b 3px, #0b0c12 4.5px)',
+              }}
+            >
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 rounded-full pointer-events-none"
+                style={{
+                  background:
+                    'conic-gradient(from 35deg, transparent 0deg, rgba(255,255,255,0.24) 24deg, transparent 62deg, transparent 180deg, rgba(255,255,255,0.18) 208deg, transparent 248deg)',
+                }}
+              />
+              <VinylCenterArt albumArtUrl={song.albumArtUrl} />
+              <div className="absolute w-2 h-2 rounded-full bg-[#050507] border border-white/55 z-20" />
+            </div>
+          </div>
+
+          <div className="min-w-0 flex-1">
+            <h2
+              className="text-[15px] font-bold truncate"
+              style={{ color: palette.textPrimary }}
+            >
+              {song.title}
+            </h2>
+            <div className="flex items-center gap-2 mt-0.5">
+              <p
+                className="text-xs truncate"
+                style={{ color: palette.textSecondary }}
+              >
+                {song.artist}
+              </p>
+              <AudioSpectrumBars
+                bands={audioMetrics.bands}
+                isPlaying={isPlaying}
+                accent={palette.accent}
+                barCount={4}
+                heightClass="h-3"
+              />
+            </div>
+          </div>
+
+          <motion.button
+            whileTap={{ scale: 0.9 }}
+            onClick={onOpenMenu}
+            className={`w-11 h-11 rounded-full flex items-center justify-center shrink-0 specular-border ${glassClass}`}
+            style={
+              {
+                backgroundColor: palette.glassBg,
+                color: palette.textPrimary,
+                '--specular-gradient': palette.specularBorderGradient,
+              } as React.CSSProperties
+            }
+            aria-label="Menu"
+          >
+            <MoreVertical className="w-5 h-5" />
+          </motion.button>
+        </header>
+
+        {/* Center Stage: Kinetic 8D Liquid Glass Spatial Lyrics Window */}
         <div
-          className="w-12 h-12 rounded-full relative flex items-center justify-center shrink-0 shadow-lg"
-          style={{
-            boxShadow: isPlaying
-              ? `0 0 ${14 + audioMetrics.bass * 18}px ${palette.accentGlow}`
-              : '0 6px 18px rgba(0,0,0,0.45)',
+          ref={stageRef}
+          className="flex-1 my-3 min-h-0 relative"
+          style={{ perspective: '1100px' }}
+          onPointerMove={(e) => {
+            if (!tilt8DEnabled) return;
+            if (e.pointerType === 'touch' && e.buttons === 0) return;
+            const rect = e.currentTarget.getBoundingClientRect();
+            const nx = (e.clientX - rect.left) / rect.width - 0.5;
+            const ny = (e.clientY - rect.top) / rect.height - 0.5;
+            pointerDragging.current = true;
+            setTilt({
+              rx: Math.max(-14, Math.min(14, -ny * 22)),
+              ry: Math.max(-14, Math.min(14, nx * 22)),
+            });
+          }}
+          onPointerUp={() => {
+            pointerDragging.current = false;
+            setTilt({ rx: 0, ry: 0 });
+          }}
+          onPointerLeave={() => {
+            pointerDragging.current = false;
+            setTilt({ rx: 0, ry: 0 });
           }}
         >
           <div
-            className="w-full h-full rounded-full flex items-center justify-center relative overflow-hidden animate-vinyl-spin border border-white/25"
-            style={{
-              animationPlayState: isPlaying ? 'running' : 'paused',
-              background:
-                'repeating-radial-gradient(circle at center, #08090d 0px, #08090d 2px, #1b1e2b 3px, #0b0c12 4.5px)',
-            }}
-          >
-            {/* Rotating specular vinyl light reflection */}
-            <div
-              aria-hidden="true"
-              className="absolute inset-0 rounded-full pointer-events-none"
-              style={{
-                background:
-                  'conic-gradient(from 35deg, transparent 0deg, rgba(255,255,255,0.24) 24deg, transparent 62deg, transparent 180deg, rgba(255,255,255,0.18) 208deg, transparent 248deg)',
-              }}
-            />
-            {song.albumArtUrl ? (
-              <img
-                src={song.albumArtUrl}
-                alt={song.album}
-                className="w-6 h-6 rounded-full object-cover relative z-10 ring-1 ring-white/40"
-                referrerPolicy="no-referrer"
-              />
-            ) : (
-              <div className="relative z-10">
-                <Music26Icon size={24} />
-              </div>
-            )}
-            <div className="absolute w-2 h-2 rounded-full bg-[#07080F] border border-white/55 z-20" />
-          </div>
-        </div>
-
-        <div className="min-w-0 flex-1">
-          <h2
-            className="text-[15px] font-bold truncate"
-            style={{ color: palette.textPrimary }}
-          >
-            {song.title}
-          </h2>
-          <div className="flex items-center gap-2 mt-0.5">
-            <p
-              className="text-xs truncate"
-              style={{ color: palette.textSecondary }}
-            >
-              {song.artist}
-            </p>
-            <AudioSpectrumBars
-              bands={audioMetrics.bands}
-              isPlaying={isPlaying}
-              accent={palette.accent}
-              barCount={4}
-              heightClass="h-3"
-            />
-          </div>
-        </div>
-
-        <motion.button
-          whileTap={{ scale: 0.9 }}
-          onClick={onOpenMenu}
-          className={`w-11 h-11 rounded-full flex items-center justify-center shrink-0 specular-border ${glassClass}`}
-          style={
-            {
-              backgroundColor: palette.glassBg,
-              color: palette.textPrimary,
-              '--specular-gradient': palette.specularBorderGradient,
-            } as React.CSSProperties
-          }
-          aria-label="Menu"
-        >
-          <MoreVertical className="w-5 h-5" />
-        </motion.button>
-      </header>
-
-      {/* Center Stage: Kinetic 8D Liquid Glass Spatial Lyrics Window (perspective: 1100px) */}
-      <div
-        ref={stageRef}
-        className="flex-1 my-3 min-h-0 relative"
-        style={{ perspective: '1100px' }}
-        onPointerMove={(e) => {
-          if (!tilt8DEnabled) return;
-          if (e.pointerType === 'touch' && e.buttons === 0) return;
-          const rect = e.currentTarget.getBoundingClientRect();
-          const nx = (e.clientX - rect.left) / rect.width - 0.5;
-          const ny = (e.clientY - rect.top) / rect.height - 0.5;
-          pointerDragging.current = true;
-          setTilt({
-            rx: Math.max(-14, Math.min(14, -ny * 22)),
-            ry: Math.max(-14, Math.min(14, nx * 22)),
-          });
-        }}
-        onPointerUp={() => {
-          pointerDragging.current = false;
-          setTilt({ rx: 0, ry: 0 });
-        }}
-        onPointerLeave={() => {
-          pointerDragging.current = false;
-          setTilt({ rx: 0, ry: 0 });
-        }}
-      >
-        <div
-          className={`w-full h-full rounded-[28px] relative overflow-hidden flex flex-col p-3.5 transition-transform duration-150 ease-out specular-border glass-sweep-layer ${glassClass}`}
-          style={
-            {
-              backgroundColor: palette.glassBg,
-              '--specular-gradient': palette.activeSpecularBorderGradient,
-              transformStyle: 'preserve-3d',
-              transform: tilt8DEnabled
-                ? `rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg)`
-                : 'none',
-            } as React.CSSProperties
-          }
-        >
-          {/* Multi-Depth 8D Concentric Rings, Floating Light Particles & Dynamic Refraction */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 overflow-hidden rounded-[28px]"
-          >
-            {/* Outer Audio-Reactive Concentric Ring */}
-            <div
-              className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-72 h-72 rounded-full border transition-transform duration-150"
-              style={{
-                borderColor: `${palette.accent}42`,
-                boxShadow: isPlaying
-                  ? `0 0 36px ${palette.accentGlow}`
-                  : 'none',
-                transform: `translate3d(${-tilt.ry * 2.1}px, ${tilt.rx * 2.1}px, -28px) scale(${bassScale * 0.92})`,
-              }}
-            />
-
-            {/* Middle Depth Ring */}
-            <div
-              className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-48 h-48 rounded-full border transition-transform duration-150"
-              style={{
-                borderColor: 'rgba(255,255,255,0.16)',
-                transform: `translate3d(${-tilt.ry * 3.4}px, ${tilt.rx * 3.4}px, -14px) scale(${midScale})`,
-              }}
-            />
-
-            {/* Inner Core Glow Ring */}
-            <div
-              className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-28 h-28 rounded-full transition-transform duration-150"
-              style={{
-                background: `radial-gradient(circle, ${palette.accent}28, transparent 70%)`,
-                transform: `translate3d(${-tilt.ry * 4.2}px, ${tilt.rx * 4.2}px, -6px) scale(${bassScale})`,
-              }}
-            />
-
-            {/* Subtle Drifting Ambient Light Particles */}
-            {AMBIENT_PARTICLES.map((p) => (
-              <span
-                key={p.id}
-                className="absolute rounded-full animate-particle"
-                style={
-                  {
-                    left: p.left,
-                    top: p.top,
-                    width: p.size,
-                    height: p.size,
-                    backgroundColor:
-                      p.id.charCodeAt(1) % 2 === 0 ? '#FFFFFF' : palette.accent,
-                    boxShadow: `0 0 ${p.size * 3}px ${palette.accentGlow}`,
-                    transform: `translate3d(${-tilt.ry * (p.depth * 0.12)}px, ${
-                      tilt.rx * (p.depth * 0.12)
-                    }px, ${p.depth}px)`,
-                    '--dur': p.dur,
-                    '--delay': p.delay,
-                  } as React.CSSProperties
-                }
-              />
-            ))}
-
-            {/* Tilt-Driven Specular Glass Spotlight */}
-            <div
-              className="absolute inset-0 transition-opacity duration-200"
-              style={{
-                background: `radial-gradient(circle at ${50 + tilt.ry * 2.6}% ${
-                  20 - tilt.rx * 2.4
-                }%, rgba(255,255,255,0.22), transparent 62%)`,
-              }}
-            />
-          </div>
-
-          {/* Lyrics Layer Filter Pills */}
-          <div
-            className="relative z-10 grid grid-cols-3 gap-1 p-1 rounded-2xl mb-2.5 shrink-0"
-            style={{
-              backgroundColor: palette.isLight
-                ? 'rgba(15, 23, 42, 0.08)'
-                : 'rgba(0, 0, 0, 0.34)',
-              transform: 'translateZ(12px)',
-            }}
-          >
-            {(
-              [
-                ['ALL', strings.lyricsTabAll],
-                ['PRON_TRANS', strings.lyricsTabPronTrans],
-                ['ORIGINAL', strings.lyricsTabOriginal],
-              ] as [LyricsFilterMode, string][]
-            ).map(([mode, label]) => {
-              const active = lyricsFilter === mode;
-              return (
-                <button
-                  key={mode}
-                  onClick={() => onSelectLyricsFilter(mode)}
-                  className="py-1.5 px-1.5 rounded-xl text-[11px] font-semibold truncate transition-all duration-200 min-h-[34px]"
-                  style={{
-                    backgroundColor: active ? palette.accent : 'transparent',
-                    color: active ? '#FFFFFF' : palette.textSecondary,
-                    boxShadow: active ? `0 4px 14px ${palette.accentGlow}` : 'none',
-                  }}
-                >
-                  {label}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Subtle status caption when cached or synced */}
-          {!lyricsLoading && lyrics.length > 0 && (
-            <div
-              className="relative z-10 text-[11px] px-1 pb-2 flex items-center justify-between shrink-0"
-              style={{ color: palette.textSecondary, transform: 'translateZ(14px)' }}
-            >
-              <span>
-                {lyricsFromCache
-                  ? strings.lyricsOfflineCached
-                  : lyricsSource === 'synced'
-                  ? strings.lyricsSourceSynced
-                  : ''}
-              </span>
-            </div>
-          )}
-
-          {/* Scrollable Kinetic 3-Layer Synchronized Lyrics */}
-          <div
-            className="relative z-10 flex-1 overflow-y-auto no-scrollbar space-y-2.5 px-0.5 py-1"
-            style={{ transform: 'translateZ(24px)' }}
-          >
-            {lyricsLoading ? (
-              <div className="h-full flex flex-col items-center justify-center text-center px-4 gap-3">
-                <Loader2
-                  className="w-8 h-8 animate-spin"
-                  style={{ color: palette.accent }}
-                />
-                <p
-                  className="text-xs leading-relaxed max-w-[240px]"
-                  style={{ color: palette.textSecondary }}
-                >
-                  {strings.fetchingLyrics}
-                </p>
-              </div>
-            ) : lyrics.length === 0 ? (
-              <div className="h-full flex flex-col items-center justify-center text-center px-5 gap-3">
-                <div
-                  className="w-14 h-14 rounded-2xl flex items-center justify-center"
-                  style={{ backgroundColor: `${palette.accent}24` }}
-                >
-                  <Music className="w-7 h-7" style={{ color: palette.accent }} />
-                </div>
-                <p
-                  className="text-sm font-semibold"
-                  style={{ color: palette.textPrimary }}
-                >
-                  {song.title}
-                </p>
-                <p
-                  className="text-xs leading-relaxed max-w-[250px]"
-                  style={{ color: palette.textSecondary }}
-                >
-                  {strings.lyricsNotFound}
-                </p>
-              </div>
-            ) : (
-              lyrics.map((line, idx) => {
-                const isActive = idx === activeIndex;
-                return (
-                  <motion.button
-                    key={line.id}
-                    ref={isActive ? activeLineRef : undefined}
-                    initial={false}
-                    animate={{
-                      scale: isActive ? 1.03 : 0.99,
-                      opacity: isActive ? 1 : 0.72,
-                    }}
-                    whileTap={{ scale: 0.98 }}
-                    transition={{ type: 'spring', stiffness: 320, damping: 24 }}
-                    onClick={() => {
-                      if (line.timestampMs !== null) {
-                        onSeek(line.timestampMs);
-                      }
-                    }}
-                    className="w-full text-left rounded-2xl px-3.5 py-2.5 border transition-colors duration-200 origin-center"
-                    style={{
-                      backgroundColor: isActive
-                        ? palette.isLight
-                          ? 'rgba(242, 82, 82, 0.14)'
-                          : `${palette.accent}2C`
-                        : palette.isLight
-                        ? 'rgba(255,255,255,0.52)'
-                        : 'rgba(255,255,255,0.05)',
-                      borderColor: isActive
-                        ? palette.accent
-                        : palette.isLight
-                        ? 'rgba(15,23,42,0.08)'
-                        : 'rgba(255,255,255,0.1)',
-                      boxShadow: isActive
-                        ? `0 8px 26px ${palette.accentGlow}, inset 0 1px 0 rgba(255,255,255,0.38)`
-                        : 'none',
-                    }}
-                  >
-                    {lyricsFilter !== 'PRON_TRANS' && (
-                      <motion.div
-                        key={`orig-${line.id}-${lyricsFilter}-${isActive ? 'a' : 'i'}`}
-                        initial={{ opacity: 0.75, y: 2 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ duration: 0.24 }}
-                      >
-                        <span
-                          className="block text-[10px] font-semibold"
-                          style={{ color: palette.textSecondary }}
-                        >
-                          {strings.layerOriginal}
-                        </span>
-                        <span
-                          className={`block leading-snug ${
-                            isActive ? 'text-[16px] font-bold' : 'text-[14px] font-medium'
-                          }`}
-                          style={{ color: palette.textPrimary }}
-                        >
-                          {line.original}
-                        </span>
-                      </motion.div>
-                    )}
-
-                    {lyricsFilter !== 'ORIGINAL' && line.pronunciation && (
-                      <motion.div
-                        key={`pron-${line.id}-${lyricsFilter}-${isActive ? 'a' : 'i'}`}
-                        initial={{ opacity: 0.7, y: 3 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ duration: 0.28, delay: 0.03 }}
-                        className={lyricsFilter === 'ALL' ? 'mt-1.5' : ''}
-                      >
-                        <span
-                          className="block text-[10px] font-semibold"
-                          style={{ color: palette.accent }}
-                        >
-                          {strings.layerPronunciation}
-                        </span>
-                        <span
-                          className="block text-[13px] font-medium leading-snug"
-                          style={{
-                            color: isActive
-                              ? palette.textPrimary
-                              : palette.textSecondary,
-                          }}
-                        >
-                          {line.pronunciation}
-                        </span>
-                      </motion.div>
-                    )}
-
-                    {lyricsFilter !== 'ORIGINAL' && line.translation && (
-                      <motion.div
-                        key={`trans-${line.id}-${lyricsFilter}-${isActive ? 'a' : 'i'}`}
-                        initial={{ opacity: 0.65, y: 4 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ duration: 0.32, delay: 0.06 }}
-                        className="mt-1.5"
-                      >
-                        <span
-                          className="block text-[10px] font-semibold"
-                          style={{ color: palette.textSecondary }}
-                        >
-                          {strings.layerTranslation}
-                        </span>
-                        <span
-                          className="block text-[13px] leading-snug"
-                          style={{
-                            color: isActive
-                              ? palette.textPrimary
-                              : palette.textSecondary,
-                          }}
-                        >
-                          {line.translation}
-                        </span>
-                      </motion.div>
-                    )}
-                  </motion.button>
-                );
-              })
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Bottom Glowing Progress Scrubber + Bass-Reactive Transport Controls */}
-      <div className="shrink-0 space-y-3">
-        <div>
-          <input
-            type="range"
-            min={0}
-            max={effectiveDuration}
-            value={Math.min(displayedPos, effectiveDuration)}
-            onPointerDown={() => {
-              setIsDraggingSeek(true);
-              setSeekPreviewMs(positionMs);
-            }}
-            onChange={(e) => setSeekPreviewMs(Number(e.target.value))}
-            onPointerUp={(e) => {
-              const targetMs = Number((e.target as HTMLInputElement).value);
-              setIsDraggingSeek(false);
-              onSeek(targetMs);
-            }}
-            className="w-full glass-scrubber"
+            className={`w-full h-full rounded-[28px] relative overflow-hidden flex flex-col p-3.5 transition-transform duration-150 ease-out specular-border glass-sweep-layer ${glassClass}`}
             style={
               {
-                '--scrubber-accent': palette.accent,
-                '--scrubber-glow': palette.accentGlow,
-                background: `linear-gradient(90deg, ${palette.accent} 0%, ${palette.accent} ${progressPct}%, ${
-                  palette.isLight ? 'rgba(15,23,42,0.14)' : 'rgba(255,255,255,0.16)'
-                } ${progressPct}%)`,
-                boxShadow: isPlaying
-                  ? `0 0 ${10 + audioMetrics.energy * 14}px ${palette.accentGlow}`
+                backgroundColor: palette.glassBg,
+                '--specular-gradient': palette.activeSpecularBorderGradient,
+                transformStyle: 'preserve-3d',
+                transform: tilt8DEnabled
+                  ? `rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg)`
                   : 'none',
               } as React.CSSProperties
             }
-          />
-          <div
-            className="flex justify-between text-xs mt-1.5 tabular-nums font-medium"
-            style={{ color: palette.textSecondary }}
           >
-            <span>{formatDurationMs(displayedPos)}</span>
-            <span>{formatDurationMs(durationMs || song.durationMs)}</span>
-          </div>
-        </div>
-
-        <div
-          className={`rounded-[28px] px-3 py-2.5 flex items-center justify-between specular-border ${glassClass}`}
-          style={
-            {
-              backgroundColor: palette.glassElevatedBg,
-              '--specular-gradient': palette.specularBorderGradient,
-            } as React.CSSProperties
-          }
-        >
-          <motion.button
-            whileTap={{ scale: 0.88 }}
-            onClick={onToggleShuffle}
-            className="w-11 h-11 rounded-full flex items-center justify-center relative z-10"
-            style={{ color: shuffle ? palette.accent : palette.textSecondary }}
-            aria-label="Shuffle"
-          >
-            <Shuffle className="w-4 h-4" />
-          </motion.button>
-
-          <motion.button
-            whileTap={{ scale: 0.88 }}
-            onClick={onPrev}
-            className="w-11 h-11 rounded-full flex items-center justify-center relative z-10"
-            style={{ color: palette.textPrimary }}
-            aria-label="Previous"
-          >
-            <SkipBack className="w-6 h-6" />
-          </motion.button>
-
-          {/* Play/Pause CTA with Bass-Reactive Pulsing Halo */}
-          <div className="relative flex items-center justify-center z-10">
-            <span
+            {/* Multi-Depth 8D Concentric Rings, Floating Light Particles & Dynamic Refraction */}
+            <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 rounded-full transition-transform duration-75"
-              style={{
-                backgroundColor: palette.accent,
-                opacity: isPlaying ? 0.28 + audioMetrics.bass * 0.34 : 0,
-                transform: `scale(${isPlaying ? 1.16 + audioMetrics.bass * 0.42 : 1})`,
-                filter: 'blur(10px)',
-              }}
-            />
-            <motion.button
-              whileTap={{ scale: 0.92 }}
-              onClick={onTogglePlayPause}
-              className="w-14 h-14 rounded-full flex items-center justify-center text-white relative z-10"
-              style={{
-                backgroundColor: palette.accent,
-                boxShadow: isPlaying
-                  ? `0 6px ${20 + audioMetrics.bass * 20}px ${palette.accentGlow}, inset 0 1px 0 rgba(255,255,255,0.45)`
-                  : `0 6px 18px ${palette.accentGlow}, inset 0 1px 0 rgba(255,255,255,0.38)`,
-              }}
-              aria-label={isPlaying ? 'Pause' : 'Play'}
+              className="pointer-events-none absolute inset-0 overflow-hidden rounded-[28px]"
             >
-              <MorphPlayPauseIcon isPlaying={isPlaying} sizeClass="w-6 h-6" />
-            </motion.button>
-          </div>
-
-          <motion.button
-            whileTap={{ scale: 0.88 }}
-            onClick={onNext}
-            className="w-11 h-11 rounded-full flex items-center justify-center relative z-10"
-            style={{ color: palette.textPrimary }}
-            aria-label="Next"
-          >
-            <SkipForward className="w-6 h-6" />
-          </motion.button>
-
-          <div className="flex items-center relative z-10">
-            <motion.button
-              whileTap={{ scale: 0.88 }}
-              onClick={onCycleRepeat}
-              className="w-10 h-11 rounded-full flex items-center justify-center"
-              style={{
-                color: repeat !== 'OFF' ? palette.accent : palette.textSecondary,
-              }}
-              aria-label="Repeat"
-            >
-              {repeat === 'ONE' ? (
-                <Repeat1 className="w-4 h-4" />
-              ) : (
-                <Repeat className="w-4 h-4" />
-              )}
-            </motion.button>
-            <motion.button
-              whileTap={{ scale: 0.88 }}
-              onClick={onToggleFavorite}
-              className="w-10 h-11 rounded-full flex items-center justify-center"
-              aria-label="Favorite"
-            >
-              <Heart
-                className="w-5 h-5"
-                fill={isFavorite ? palette.accent : 'none'}
+              <div
+                className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-72 h-72 rounded-full border transition-transform duration-150"
                 style={{
-                  color: isFavorite ? palette.accent : palette.textSecondary,
+                  borderColor: `${palette.accent}42`,
+                  boxShadow: isPlaying ? `0 0 36px ${palette.accentGlow}` : 'none',
+                  transform: `translate3d(${-tilt.ry * 2.1}px, ${
+                    tilt.rx * 2.1
+                  }px, -28px) scale(${bassScale * 0.92})`,
                 }}
               />
-            </motion.button>
+
+              <div
+                className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-48 h-48 rounded-full border transition-transform duration-150"
+                style={{
+                  borderColor: 'rgba(255,255,255,0.16)',
+                  transform: `translate3d(${-tilt.ry * 3.4}px, ${
+                    tilt.rx * 3.4
+                  }px, -14px) scale(${midScale})`,
+                }}
+              />
+
+              <div
+                className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-28 h-28 rounded-full transition-transform duration-150"
+                style={{
+                  background: `radial-gradient(circle, ${palette.accent}28, transparent 70%)`,
+                  transform: `translate3d(${-tilt.ry * 4.2}px, ${
+                    tilt.rx * 4.2
+                  }px, -6px) scale(${bassScale})`,
+                }}
+              />
+
+              {AMBIENT_PARTICLES.map((p) => (
+                <span
+                  key={p.id}
+                  className="absolute rounded-full animate-particle"
+                  style={
+                    {
+                      left: p.left,
+                      top: p.top,
+                      width: p.size,
+                      height: p.size,
+                      backgroundColor:
+                        p.id.charCodeAt(1) % 2 === 0 ? '#FFFFFF' : palette.accent,
+                      boxShadow: `0 0 ${p.size * 3}px ${palette.accentGlow}`,
+                      transform: `translate3d(${-tilt.ry * (p.depth * 0.12)}px, ${
+                        tilt.rx * (p.depth * 0.12)
+                      }px, ${p.depth}px)`,
+                      '--dur': p.dur,
+                      '--delay': p.delay,
+                    } as React.CSSProperties
+                  }
+                />
+              ))}
+
+              <div
+                className="absolute inset-0 transition-opacity duration-200"
+                style={{
+                  background: `radial-gradient(circle at ${50 + tilt.ry * 2.6}% ${
+                    20 - tilt.rx * 2.4
+                  }%, rgba(255,255,255,0.20), transparent 62%)`,
+                }}
+              />
+            </div>
+
+            {/* 3-Tab Segmented Switcher: Ҳамааш | Танҳо матн | Бе матн */}
+            <div
+              className="relative z-10 grid grid-cols-3 gap-1 p-1 rounded-2xl mb-2.5 shrink-0"
+              style={{
+                backgroundColor: palette.isLight
+                  ? 'rgba(15, 23, 42, 0.08)'
+                  : 'rgba(0, 0, 0, 0.36)',
+                transform: 'translateZ(12px)',
+              }}
+            >
+              {(
+                [
+                  ['ALL', strings.lyricsTabAll],
+                  ['ORIGINAL', strings.lyricsTabOriginal],
+                  ['EMPTY', strings.lyricsTabEmpty],
+                ] as [LyricsFilterMode, string][]
+              ).map(([mode, label]) => {
+                const active = lyricsFilter === mode;
+                return (
+                  <button
+                    key={mode}
+                    onClick={() => onSelectLyricsFilter(mode)}
+                    className="py-1.5 px-1.5 rounded-xl text-[11px] font-semibold truncate transition-all duration-200 min-h-[34px]"
+                    style={{
+                      backgroundColor: active ? palette.accent : 'transparent',
+                      color: active ? palette.accentText : palette.textSecondary,
+                      boxShadow: active ? `0 4px 14px ${palette.accentGlow}` : 'none',
+                    }}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Pure Clean Visual Stage when Бе матн (EMPTY) is active — ZERO text */}
+            {lyricsFilter === 'EMPTY' ? (
+              <div className="relative z-10 flex-1 flex items-center justify-center pointer-events-none" />
+            ) : (
+              <>
+                {!lyricsLoading && lyrics.length > 0 && (
+                  <div
+                    className="relative z-10 text-[11px] px-1 pb-2 flex items-center justify-between shrink-0"
+                    style={{
+                      color: palette.textSecondary,
+                      transform: 'translateZ(14px)',
+                    }}
+                  >
+                    <span>
+                      {lyricsFromCache
+                        ? strings.lyricsOfflineCached
+                        : lyricsSource === 'synced'
+                        ? strings.lyricsSourceSynced
+                        : ''}
+                    </span>
+                  </div>
+                )}
+
+                <div
+                  className="relative z-10 flex-1 overflow-y-auto no-scrollbar space-y-2.5 px-0.5 py-1"
+                  style={{ transform: 'translateZ(24px)' }}
+                >
+                  {lyricsLoading ? (
+                    <div className="h-full flex flex-col items-center justify-center text-center px-4 gap-3">
+                      <Loader2
+                        className="w-8 h-8 animate-spin"
+                        style={{ color: palette.accent }}
+                      />
+                      <p
+                        className="text-xs leading-relaxed max-w-[240px]"
+                        style={{ color: palette.textSecondary }}
+                      >
+                        {strings.fetchingLyrics}
+                      </p>
+                    </div>
+                  ) : lyrics.length === 0 ? (
+                    <div className="h-full flex flex-col items-center justify-center text-center px-5 gap-3">
+                      <div
+                        className="w-14 h-14 rounded-2xl flex items-center justify-center"
+                        style={{ backgroundColor: `${palette.accent}24` }}
+                      >
+                        <Music className="w-7 h-7" style={{ color: palette.accent }} />
+                      </div>
+                      <p
+                        className="text-sm font-semibold"
+                        style={{ color: palette.textPrimary }}
+                      >
+                        {song.title}
+                      </p>
+                      <p
+                        className="text-xs leading-relaxed max-w-[250px]"
+                        style={{ color: palette.textSecondary }}
+                      >
+                        {strings.lyricsNotFound}
+                      </p>
+                    </div>
+                  ) : (
+                    lyrics.map((line, idx) => {
+                      const isActive = idx === activeIndex;
+                      return (
+                        <motion.button
+                          key={line.id}
+                          ref={isActive ? activeLineRef : undefined}
+                          initial={false}
+                          animate={{
+                            scale: isActive ? 1.03 : 0.99,
+                            opacity: isActive ? 1 : 0.72,
+                          }}
+                          whileTap={{ scale: 0.98 }}
+                          transition={{ type: 'spring', stiffness: 320, damping: 24 }}
+                          onClick={() => {
+                            if (line.timestampMs !== null) {
+                              onSeek(line.timestampMs);
+                            }
+                          }}
+                          className="w-full text-left rounded-2xl px-3.5 py-2.5 border transition-colors duration-200 origin-center"
+                          style={{
+                            backgroundColor: isActive
+                              ? palette.isLight
+                                ? 'rgba(201, 138, 22, 0.14)'
+                                : `${palette.accent}28`
+                              : palette.isLight
+                              ? 'rgba(255,255,255,0.52)'
+                              : 'rgba(255,255,255,0.05)',
+                            borderColor: isActive
+                              ? palette.accent
+                              : palette.isLight
+                              ? 'rgba(15,23,42,0.08)'
+                              : 'rgba(255,255,255,0.1)',
+                            boxShadow: isActive
+                              ? `0 8px 26px ${palette.accentGlow}, inset 0 1px 0 rgba(255,255,255,0.34)`
+                              : 'none',
+                          }}
+                        >
+                          <div>
+                            <span
+                              className="block text-[10px] font-semibold"
+                              style={{ color: palette.textSecondary }}
+                            >
+                              {strings.layerOriginal}
+                            </span>
+                            <span
+                              className={`block leading-snug ${
+                                isActive
+                                  ? 'text-[16px] font-bold'
+                                  : 'text-[14px] font-medium'
+                              }`}
+                              style={{ color: palette.textPrimary }}
+                            >
+                              {line.original}
+                            </span>
+                          </div>
+
+                          {lyricsFilter === 'ALL' && line.pronunciation && (
+                            <div className="mt-1.5">
+                              <span
+                                className="block text-[10px] font-semibold"
+                                style={{ color: palette.accent }}
+                              >
+                                {strings.layerPronunciation}
+                              </span>
+                              <span
+                                className="block text-[13px] font-medium leading-snug"
+                                style={{
+                                  color: isActive
+                                    ? palette.textPrimary
+                                    : palette.textSecondary,
+                                }}
+                              >
+                                {line.pronunciation}
+                              </span>
+                            </div>
+                          )}
+
+                          {lyricsFilter === 'ALL' && line.translation && (
+                            <div className="mt-1.5">
+                              <span
+                                className="block text-[10px] font-semibold"
+                                style={{ color: palette.textSecondary }}
+                              >
+                                {strings.layerTranslation}
+                              </span>
+                              <span
+                                className="block text-[13px] leading-snug"
+                                style={{
+                                  color: isActive
+                                    ? palette.textPrimary
+                                    : palette.textSecondary,
+                                }}
+                              >
+                                {line.translation}
+                              </span>
+                            </div>
+                          )}
+                        </motion.button>
+                      );
+                    })
+                  )}
+                </div>
+              </>
+            )}
           </div>
         </div>
-      </div>
-    </motion.div>
-  );
-};
+
+        {/* Bottom Glowing Progress Scrubber + Bass-Reactive Transport Controls */}
+        <div className="shrink-0 space-y-3">
+          <div>
+            <input
+              type="range"
+              min={0}
+              max={effectiveDuration}
+              value={Math.min(displayedPos, effectiveDuration)}
+              onPointerDown={() => {
+                setIsDraggingSeek(true);
+                setSeekPreviewMs(positionMs);
+              }}
+              onChange={(e) => setSeekPreviewMs(Number(e.target.value))}
+              onPointerUp={(e) => {
+                const targetMs = Number((e.target as HTMLInputElement).value);
+                setIsDraggingSeek(false);
+                onSeek(targetMs);
+              }}
+              className="w-full glass-scrubber"
+              style={
+                {
+                  '--scrubber-accent': palette.accent,
+                  '--scrubber-glow': palette.accentGlow,
+                  background: `linear-gradient(90deg, ${palette.accent} 0%, ${
+                    palette.accent
+                  } ${progressPct}%, ${
+                    palette.isLight
+                      ? 'rgba(15,23,42,0.14)'
+                      : 'rgba(255,255,255,0.16)'
+                  } ${progressPct}%)`,
+                  boxShadow: isPlaying
+                    ? `0 0 ${10 + audioMetrics.energy * 14}px ${palette.accentGlow}`
+                    : 'none',
+                } as React.CSSProperties
+              }
+            />
+            <div
+              className="flex justify-between text-xs mt-1.5 tabular-nums font-medium"
+              style={{ color: palette.textSecondary }}
+            >
+              <span>{formatDurationMs(displayedPos)}</span>
+              <span>{formatDurationMs(durationMs || song.durationMs)}</span>
+            </div>
+          </div>
+
+          <div
+            className={`rounded-[28px] px-3 py-2.5 flex items-center justify-between specular-border ${glassClass}`}
+            style={
+              {
+                backgroundColor: palette.glassElevatedBg,
+                '--specular-gradient': palette.specularBorderGradient,
+              } as React.CSSProperties
+            }
+          >
+            <motion.button
+              whileTap={{ scale: 0.88 }}
+              onClick={onToggleShuffle}
+              className="w-11 h-11 rounded-full flex items-center justify-center relative z-10"
+              style={{ color: shuffle ? palette.accent : palette.textSecondary }}
+              aria-label="Shuffle"
+            >
+              <Shuffle className="w-4 h-4" />
+            </motion.button>
+
+            <motion.button
+              whileTap={{ scale: 0.88 }}
+              onClick={onPrev}
+              className="w-11 h-11 rounded-full flex items-center justify-center relative z-10"
+              style={{ color: palette.textPrimary }}
+              aria-label="Previous"
+            >
+              <SkipBack className="w-6 h-6" />
+            </motion.button>
+
+            <div className="relative flex items-center justify-center z-10">
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 rounded-full transition-transform duration-75"
+                style={{
+                  backgroundColor: palette.accent,
+                  opacity: isPlaying ? 0.28 + audioMetrics.bass * 0.34 : 0,
+                  transform: `scale(${
+                    isPlaying ? 1.16 + audioMetrics.bass * 0.42 : 1
+                  })`,
+                  filter: 'blur(10px)',
+                }}
+              />
+              <motion.button
+                whileTap={{ scale: 0.92 }}
+                onClick={onTogglePlayPause}
+                className="w-14 h-14 rounded-full flex items-center justify-center relative z-10"
+                style={{
+                  backgroundColor: palette.accent,
+                  color: palette.accentText,
+                  boxShadow: isPlaying
+                    ? `0 6px ${20 + audioMetrics.bass * 20}px ${
+                        palette.accentGlow
+                      }, inset 0 1px 0 rgba(255,255,255,0.45)`
+                    : `0 6px 18px ${palette.accentGlow}, inset 0 1px 0 rgba(255,255,255,0.38)`,
+                }}
+                aria-label={isPlaying ? 'Pause' : 'Play'}
+              >
+                <MorphPlayPauseIcon isPlaying={isPlaying} sizeClass="w-6 h-6" />
+              </motion.button>
+            </div>
+
+            <motion.button
+              whileTap={{ scale: 0.88 }}
+              onClick={onNext}
+              className="w-11 h-11 rounded-full flex items-center justify-center relative z-10"
+              style={{ color: palette.textPrimary }}
+              aria-label="Next"
+            >
+              <SkipForward className="w-6 h-6" />
+            </motion.button>
+
+            <div className="flex items-center relative z-10">
+              <motion.button
+                whileTap={{ scale: 0.88 }}
+                onClick={onCycleRepeat}
+                className="w-10 h-11 rounded-full flex items-center justify-center"
+                style={{
+                  color:
+                    repeat !== 'OFF' ? palette.accent : palette.textSecondary,
+                }}
+                aria-label="Repeat"
+              >
+                {repeat === 'ONE' ? (
+                  <Repeat1 className="w-4 h-4" />
+                ) : (
+                  <Repeat className="w-4 h-4" />
+                )}
+              </motion.button>
+              <motion.button
+                whileTap={{ scale: 0.88 }}
+                onClick={onToggleFavorite}
+                className="w-10 h-11 rounded-full flex items-center justify-center"
+                aria-label="Favorite"
+              >
+                <Heart
+                  className="w-5 h-5"
+                  fill={isFavorite ? palette.accent : 'none'}
+                  style={{
+                    color: isFavorite ? palette.accent : palette.textSecondary,
+                  }}
+                />
+              </motion.button>
+            </div>
+          </div>
+        </div>
+      </motion.div>
+    );
+  }
+);
