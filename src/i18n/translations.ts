@@ -57,6 +57,9 @@ export interface AppStrings {
   lyricsNotFound: string;
   lyricsOfflineCached: string;
   lyricsSourceSynced: string;
+  langTajik: string;
+  langEnglish: string;
+  langRussian: string;
 }
 
 export const TRANSLATIONS: Record<AppLanguage, AppStrings> = {
@@ -117,6 +120,9 @@ export const TRANSLATIONS: Record<AppLanguage, AppStrings> = {
     lyricsNotFound: 'Матни ҳамоҳанг барои ин суруд дар базаи онлайн ёфт нашуд.',
     lyricsOfflineCached: 'Аз хотираи офлайн бор шуд',
     lyricsSourceSynced: 'Матни ҳамоҳангшуда',
+    langTajik: 'Тоҷикӣ',
+    langEnglish: 'Англисӣ',
+    langRussian: 'Русӣ',
   },
   EN: {
     brandName: 'MELOX',
@@ -175,6 +181,9 @@ export const TRANSLATIONS: Record<AppLanguage, AppStrings> = {
     lyricsNotFound: 'No synced lyrics were found online for this track.',
     lyricsOfflineCached: 'Loaded from offline cache',
     lyricsSourceSynced: 'Synced lyrics',
+    langTajik: 'Tajik',
+    langEnglish: 'English',
+    langRussian: 'Russian',
   },
   RU: {
     brandName: 'Мелокс',
@@ -233,5 +242,8 @@ export const TRANSLATIONS: Record<AppLanguage, AppStrings> = {
     lyricsNotFound: 'Синхронизированный текст для этого трека не найден.',
     lyricsOfflineCached: 'Загружено из офлайн-кэша',
     lyricsSourceSynced: 'Синхронизированный текст',
+    langTajik: 'Таджикский',
+    langEnglish: 'Английский',
+    langRussian: 'Русский',
   },
 };

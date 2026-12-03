@@ -1,5 +1,4 @@
 import { LyricLine } from '../types/music';
-import { toTajikCyrillic } from './tajikTransliterator';
 
 export function parseLrcText(rawText: string): LyricLine[] {
   const tagRegex = /\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]/g;
@@ -15,7 +14,6 @@ export function parseLrcText(rawText: string): LyricLine[] {
     if (matches.length > 0) {
       const original = trimmed.replace(tagRegex, '').trim();
       if (!original) continue;
-      const pronunciation = toTajikCyrillic(original);
 
       for (const m of matches) {
         const mins = Number(m[1] || 0);
@@ -31,7 +29,7 @@ export function parseLrcText(rawText: string): LyricLine[] {
           id: `${mins}-${secs}-${ms}-${result.length}`,
           timestampMs: mins * 60_000 + secs * 1_000 + ms,
           original,
-          pronunciation,
+          pronunciation: '',
           translation: '',
         });
       }
@@ -40,7 +38,7 @@ export function parseLrcText(rawText: string): LyricLine[] {
         id: `plain-${result.length}`,
         timestampMs: null,
         original: trimmed,
-        pronunciation: toTajikCyrillic(trimmed),
+        pronunciation: '',
         translation: '',
       });
     }

@@ -297,7 +297,7 @@ export default function App() {
     }
   };
 
-  // 100% Automatic Lyrics Fetch + Tajik Transliteration + Tajik Translation whenever song changes
+  // 100% Automatic Localized Lyrics Fetch + Transliteration + Translation per (songId, language)
   useEffect(() => {
     if (!currentSong) {
       setLyrics([]);
@@ -309,9 +309,8 @@ export default function App() {
 
     let cancelled = false;
     setLyricsLoading(true);
-    setLyrics([]);
 
-    resolveAutomaticLyrics(currentSong)
+    resolveAutomaticLyrics(currentSong, language)
       .then((res) => {
         if (cancelled) return;
         setLyrics(res.lines);
@@ -325,7 +324,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [currentSong?.id]);
+  }, [currentSong?.id, language]);
 
   const filteredSongs = useMemo(() => {
     let base = [...songs];
@@ -992,9 +991,11 @@ export default function App() {
               lyricsFromCache={lyricsFromCache}
               lyricsSource={lyricsSource}
               lyricsFilter={lyricsFilter}
+              language={language}
               strings={strings}
               palette={palette}
               onSelectLyricsFilter={setLyricsFilter}
+              onChangeLanguage={setLanguage}
               onCollapse={() => setShowNowPlaying(false)}
               onOpenMenu={() => setShowMenu(true)}
               onSeek={seekTo}

@@ -16,7 +16,13 @@ import { useAudioAnalyser } from '../hooks/useAudioAnalyser';
 import { usePlaybackProgress } from '../hooks/usePlaybackProgress';
 import { AppStrings } from '../i18n/translations';
 import { formatDurationMs } from '../services/lrcParser';
-import { LyricLine, LyricsFilterMode, RepeatMode, Song } from '../types/music';
+import {
+  AppLanguage,
+  LyricLine,
+  LyricsFilterMode,
+  RepeatMode,
+  Song,
+} from '../types/music';
 import { AudioSpectrumBars, MorphPlayPauseIcon } from './ReactiveVisuals';
 import { GlassThemePalette, MeloxLogo } from './themes';
 
@@ -33,9 +39,11 @@ interface NowPlayingViewProps {
   lyricsFromCache: boolean;
   lyricsSource: 'synced' | 'embedded' | 'plain' | 'none';
   lyricsFilter: LyricsFilterMode;
+  language: AppLanguage;
   strings: AppStrings;
   palette: GlassThemePalette;
   onSelectLyricsFilter: (mode: LyricsFilterMode) => void;
+  onChangeLanguage: (lang: AppLanguage) => void;
   onCollapse: () => void;
   onOpenMenu: () => void;
   onSeek: (ms: number) => void;
@@ -109,9 +117,11 @@ export const NowPlayingView: React.FC<NowPlayingViewProps> = React.memo(
     lyricsFromCache,
     lyricsSource,
     lyricsFilter,
+    language,
     strings,
     palette,
     onSelectLyricsFilter,
+    onChangeLanguage,
     onCollapse,
     onOpenMenu,
     onSeek,
@@ -448,23 +458,60 @@ export const NowPlayingView: React.FC<NowPlayingViewProps> = React.memo(
               <div className="relative z-10 flex-1 flex items-center justify-center pointer-events-none" />
             ) : (
               <>
-                {!lyricsLoading && lyrics.length > 0 && (
+                {/* Instant Target Language Switcher (Тоҷикӣ | Англисӣ | Русӣ) directly on Lyrics View */}
+                <div
+                  className="relative z-10 flex items-center justify-between gap-2 px-0.5 pb-2 shrink-0"
+                  style={{ transform: 'translateZ(14px)' }}
+                >
                   <div
-                    className="relative z-10 text-[11px] px-1 pb-2 flex items-center justify-between shrink-0"
+                    className="flex items-center gap-1 p-0.5 rounded-xl"
                     style={{
-                      color: palette.textSecondary,
-                      transform: 'translateZ(14px)',
+                      backgroundColor: palette.isLight
+                        ? 'rgba(15, 23, 42, 0.06)'
+                        : 'rgba(255, 255, 255, 0.06)',
                     }}
                   >
-                    <span>
+                    {(
+                      [
+                        ['TJ', strings.langTajik],
+                        ['EN', strings.langEnglish],
+                        ['RU', strings.langRussian],
+                      ] as [AppLanguage, string][]
+                    ).map(([langCode, langLabel]) => {
+                      const active = language === langCode;
+                      return (
+                        <button
+                          key={langCode}
+                          onClick={() => onChangeLanguage(langCode)}
+                          className="px-2.5 py-1 rounded-lg text-[10px] font-semibold transition-all whitespace-nowrap"
+                          style={{
+                            backgroundColor: active
+                              ? `${palette.accent}D8`
+                              : 'transparent',
+                            color: active
+                              ? palette.accentText
+                              : palette.textSecondary,
+                          }}
+                        >
+                          {langLabel}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {!lyricsLoading && lyrics.length > 0 && (
+                    <span
+                      className="text-[10px] truncate"
+                      style={{ color: palette.textSecondary }}
+                    >
                       {lyricsFromCache
                         ? strings.lyricsOfflineCached
                         : lyricsSource === 'synced'
                         ? strings.lyricsSourceSynced
                         : ''}
                     </span>
-                  </div>
-                )}
+                  )}
+                </div>
 
                 <div
                   className="relative z-10 flex-1 overflow-y-auto no-scrollbar space-y-2.5 px-0.5 py-1"
