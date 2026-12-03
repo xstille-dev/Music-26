@@ -1,0 +1,31 @@
+{
+  "id": "/",
+  "name": "Music 26",
+  "short_name": "Music 26",
+  "description": "Liquid Glass mobile music player with automatic synced lyrics, Tajik Cyrillic reading, and Tajik translation.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#090a10",
+  "background_color": "#090a10",
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
